@@ -82,6 +82,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  /* bez zumiranja stranice duplim dodirom (brzo biranje boja) */
+  touch-action: manipulation;
 }
 
 .dock-row {
