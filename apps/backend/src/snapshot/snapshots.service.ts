@@ -107,9 +107,9 @@ export class SnapshotsService {
     return data;
   }
 
-  /** čuva poslednjih `keep` snapshot-ova, stariji se brišu */
+  /** čuva snapshot #0 i poslednjih `keep` snapshot-ova, ostali se brišu */
   async prune(keep: number): Promise<number> {
-    const old = (await this.list()).slice(keep);
+    const old = snapshotsToPrune(await this.list(), keep);
     for (const s of old) {
       // briše stariji snapshot
       await this.db.execute(
@@ -121,6 +121,28 @@ export class SnapshotsService {
       this.logger.log(`obrisano ${old.length} starih snapshot-ova`);
     return old.length;
   }
+}
+
+/** snapshot #0: prazno platno iz inicijalizacije, pre svih poteza (početak replay-a) */
+export function isInitialSnapshot(s: SnapshotMeta): boolean {
+  return s.canvasVersion === 0 && s.lastStreamId === '0-0';
+}
+
+/**
+ * snapshot-ovi za brisanje: svi osim poslednjih `keep` i osim najstarijeg ako je #0.
+ * #0 se čuva da replay može da krene od početka crteža; ne treba za oporavak (on uzima najnoviji).
+ * `list` je od najnovijeg ka najstarijem.
+ */
+export function snapshotsToPrune(
+  list: SnapshotMeta[],
+  keep: number,
+): SnapshotMeta[] {
+  const old = list.slice(keep);
+  const oldest = list[list.length - 1];
+  if (oldest && isInitialSnapshot(oldest)) {
+    return old.filter((s) => s !== oldest);
+  }
+  return old;
 }
 
 function toMeta(r: types.Row): SnapshotMeta {
