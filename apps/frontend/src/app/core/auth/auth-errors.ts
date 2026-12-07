@@ -12,6 +12,8 @@ export function authErrorMessage(err: unknown): string {
       return 'Pogrešno korisničko ime ili lozinka.';
     case 409:
       return 'Korisničko ime je već zauzeto.';
+    case 429:
+      return 'Previše registracija sa ove adrese. Pokušaj ponovo kasnije.';
     case 503:
       return 'Server trenutno nije dostupan. Pokušaj ponovo za par trenutaka.';
     default:

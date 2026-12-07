@@ -26,6 +26,7 @@ export const RedisKeys = {
 
   // rate limit
   rlChat: (uid: string): string => `rl:chat:${uid}`,
+  rlRegister: (ip: string): string => `rl:register:${ip}`,
 
   // distribuirani lock-ovi
   lockRecovery: (): string => 'lock:recovery',

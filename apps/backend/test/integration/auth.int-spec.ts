@@ -89,6 +89,20 @@ describe('auth (integration)', () => {
     await register(name.toUpperCase()).expect(409);
   });
 
+  it('registracija je ograničena po IP adresi (REGISTER_RATE_LIMIT na sat): 429 sa retryInMs', async () => {
+    // brojač za izmišljenu adresu (iza proxy-ja req.ip je iz X-Forwarded-For) je već na limitu
+    const ip = '203.0.113.7';
+    const limit = Number(process.env.REGISTER_RATE_LIMIT);
+    await redis.client.set(`rl:register:${ip}`, limit, 'PX', 60_000);
+    const name = uniqueName();
+    const res = await register(name).set('X-Forwarded-For', ip).expect(429);
+    expect(res.body).toMatchObject({ code: 'RATE_LIMITED' });
+    expect((res.body as { retryInMs: number }).retryInMs).toBeGreaterThan(0);
+    // korisnik nije napravljen, a druga adresa može da se registruje
+    await register(name).set('X-Forwarded-For', '203.0.113.8').expect(201);
+    await redis.client.del(`rl:register:${ip}`, 'rl:register:203.0.113.8');
+  });
+
   it('10 istovremenih registracija istog imena: tačno jedan 201, devet 409', async () => {
     const name = uniqueName();
     const results = await Promise.all(

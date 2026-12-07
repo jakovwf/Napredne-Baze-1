@@ -25,6 +25,8 @@ export interface AppConfig {
   persister: { batchSize: number; blockMs: number; claimIdleMs: number };
   snapshot: { minMoves: number; intervalMs: number; keep: number };
   zones: { maxArea: number; maxPerUser: number; maxActive: number };
+  /** pokušaja registracije po IP adresi na sat */
+  registerRateLimit: number;
   cookieSecure: boolean;
   admin: { username: string; password: string };
 }
@@ -127,6 +129,7 @@ export function loadConfig(env: Env): AppConfig {
       maxPerUser: int('ZONE_MAX_PER_USER', ZONE_MAX_PER_USER_DEFAULT, 1),
       maxActive: int('ZONE_MAX_ACTIVE', ZONE_MAX_ACTIVE_DEFAULT, 1),
     },
+    registerRateLimit: int('REGISTER_RATE_LIMIT', 5, 1),
     cookieSecure: bool('COOKIE_SECURE', false),
     admin: { username: text('ADMIN_USERNAME'), password: adminPassword },
   };

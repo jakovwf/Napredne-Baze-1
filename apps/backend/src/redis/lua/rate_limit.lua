@@ -4,7 +4,7 @@
 -- INCR i PEXPIRE su u istoj skripti, pa su atomični: ključ nikad ne ostaje bez roka
 -- (inače bi korisnik ostao blokiran zauvek ako proces padne između dve komande).
 --
--- KEYS: 1 rl:chat:{uid}
+-- KEYS: 1 rl:chat:{uid} ili rl:register:{ip}
 -- ARGV: 1 limit (broj dozvoljenih u prozoru)  2 windowMs
 --
 -- povratna vrednost: {1, 0} dozvoljeno | {0, preostaloMs} odbijeno

@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   HttpCode,
+  HttpException,
   HttpStatus,
   Inject,
   Post,
@@ -13,8 +14,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { PublicUser } from '@pixelboard/shared';
-import type { CookieOptions, Response } from 'express';
+import type { CookieOptions, Request, Response } from 'express';
 import { APP_CONFIG, type AppConfig } from '../config/config';
+import { RedisKeys } from '../redis/keys';
+import { LuaScriptsService } from '../redis/lua-scripts.service';
 import { SESSION_COOKIE } from './cookies';
 import { LoginDto, RegisterDto } from './dto';
 import { PasswordService } from './password.service';
@@ -28,18 +31,22 @@ import { toPublicUser } from './user.types';
 import { UsersService } from './users.service';
 
 const BAD_CREDENTIALS = 'Pogrešno korisničko ime ili lozinka';
+const REGISTER_WINDOW_MS = 3_600_000;
 
 @Controller('auth')
 export class AuthController {
   private readonly cookieSecure: boolean;
+  private readonly registerLimit: number;
 
   constructor(
     private readonly users: UsersService,
     private readonly passwords: PasswordService,
     private readonly sessions: SessionService,
+    private readonly lua: LuaScriptsService,
     @Inject(APP_CONFIG) config: AppConfig,
   ) {
     this.cookieSecure = config.cookieSecure;
+    this.registerLimit = config.registerRateLimit;
   }
 
   private cookieOptions(): CookieOptions {
@@ -52,7 +59,27 @@ export class AuthController {
   }
 
   @Post('register')
-  async register(@Body() dto: RegisterDto): Promise<PublicUser> {
+  async register(
+    @Body() dto: RegisterDto,
+    @Req() req: Request,
+  ): Promise<PublicUser> {
+    // REGISTER_RATE_LIMIT pokušaja po IP adresi na sat (iza nginx-a req.ip je adresa klijenta)
+    const [allowed, retryInMs] = (await this.lua.run(
+      'rate_limit',
+      [RedisKeys.rlRegister(req.ip ?? 'unknown')],
+      [this.registerLimit, REGISTER_WINDOW_MS],
+    )) as [number, number];
+    if (allowed !== 1) {
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          code: 'RATE_LIMITED',
+          message: 'Previše registracija sa ove adrese, pokušaj kasnije',
+          retryInMs: Number(retryInMs),
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
     const hash = await this.passwords.hash(dto.password);
     const result = await this.users.create(dto.username, hash, 'user');
     if (!result.ok) throw new ConflictException('Korisničko ime je zauzeto');

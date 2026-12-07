@@ -20,6 +20,8 @@ const defaults: Record<string, string> = {
   ZONE_MAX_AREA: '100',
   ZONE_MAX_PER_USER: '1',
   ZONE_MAX_ACTIVE: '3',
+  // testovi registruju mnogo korisnika sa iste adrese; limit se proverava posebno
+  REGISTER_RATE_LIMIT: '100000',
 };
 for (const [key, value] of Object.entries(defaults)) {
   process.env[key] ??= value;
