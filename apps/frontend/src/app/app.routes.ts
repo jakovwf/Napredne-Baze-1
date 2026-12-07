@@ -17,5 +17,9 @@ export const routes: Routes = [
     canActivate: [guestGuard],
     loadComponent: () => import('./pages/register/register').then((m) => m.Register),
   },
+  {
+    path: 'zones',
+    loadComponent: () => import('./pages/zones-history/zones-history').then((m) => m.ZonesHistory),
+  },
   { path: '**', redirectTo: '' },
 ];

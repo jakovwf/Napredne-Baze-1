@@ -1,0 +1,51 @@
+<div class="zone-panel">
+  @if (zones.selecting()) {
+    <span class="hint" role="status">
+      @if (size(); as s) {
+        <span [class.bad]="tooLarge()">
+          {{ s.w }} × {{ s.h }} = {{ s.area }} px
+          @if (maxArea(); as max) {
+            (najviše {{ max }})
+          }
+        </span>
+      } @else {
+        Prevuci po platnu da izabereš zonu
+      }
+    </span>
+
+    <mat-button-toggle-group
+      class="durations"
+      aria-label="Trajanje zone"
+      hideSingleSelectionIndicator
+      [value]="zones.duration()"
+      (change)="setDuration($event.value)"
+    >
+      @for (d of durations; track d) {
+        <mat-button-toggle [value]="d">{{ d }} min</mat-button-toggle>
+      }
+    </mat-button-toggle-group>
+
+    <button
+      mat-flat-button
+      type="button"
+      [disabled]="!zones.selection() || tooLarge() || zones.saving()"
+      (click)="zones.lock()"
+    >
+      Zaključaj
+    </button>
+    <button mat-button type="button" (click)="zones.cancelSelecting()">Otkaži</button>
+  } @else if (myZone()) {
+    <span class="hint">Tvoja zona: još {{ myRemaining() }}</span>
+    <button mat-stroked-button type="button" [disabled]="zones.saving()" (click)="unlockMine()">
+      Otključaj
+    </button>
+  } @else {
+    <button mat-stroked-button type="button" (click)="zones.startSelecting()">
+      Zaključaj zonu
+    </button>
+  }
+
+  @if (zones.error()) {
+    <span class="error" role="alert">{{ zones.error() }}</span>
+  }
+</div>

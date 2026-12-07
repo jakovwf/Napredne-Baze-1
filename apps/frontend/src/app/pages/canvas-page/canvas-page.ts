@@ -15,6 +15,11 @@ import { Palette } from '../../canvas/palette/palette';
 import { PixelHistoryDialog } from '../../canvas/pixel-history-dialog/pixel-history-dialog';
 import { placeErrorMessage } from '../../canvas/place-errors';
 import { ChatPanel } from '../../chat/chat-panel/chat-panel';
+import { ZoneLayer } from '../../zones/zone-layer/zone-layer';
+import { ZonePanel } from '../../zones/zone-panel/zone-panel';
+import { ZonesStore } from '../../zones/zones.store';
+import { formatRemaining, remainingMs, zoneAt } from '../../zones/zone-logic';
+import type { Zone } from '@pixelboard/shared';
 
 interface HoverInfo {
   x: number;
@@ -25,7 +30,17 @@ interface HoverInfo {
 /** glavna stranica: platno uživo, chat, paleta i cooldown (prijavljeni) ili poziv na prijavu (gosti) */
 @Component({
   selector: 'app-canvas-page',
-  imports: [CanvasView, Palette, CooldownBadge, ChatPanel, MatButton, MatProgressBar, RouterLink],
+  imports: [
+    CanvasView,
+    Palette,
+    CooldownBadge,
+    ChatPanel,
+    ZoneLayer,
+    ZonePanel,
+    MatButton,
+    MatProgressBar,
+    RouterLink,
+  ],
   templateUrl: './canvas-page.html',
   styleUrl: './canvas-page.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -35,6 +50,7 @@ export class CanvasPage {
   protected readonly canvas = inject(CanvasService);
   protected readonly socket = inject(SocketService);
   protected readonly cooldown = inject(CooldownStore);
+  protected readonly zones = inject(ZonesStore);
   private readonly dialog = inject(MatDialog);
   private readonly snack = inject(MatSnackBar);
 
@@ -57,6 +73,7 @@ export class CanvasPage {
   }
 
   protected async onPixelClick(pos: PixelPos): Promise<void> {
+    if (this.zones.selecting()) return; // izbor zone ide kroz (selection)
     if (this.infoMode()) return this.openInfo(pos);
 
     if (this.auth.status() !== 'authenticated') {
@@ -72,6 +89,12 @@ export class CanvasPage {
       return;
     }
     if (this.canvas.syncState() !== 'ready') return;
+    // tuđa zona: jasna poruka odmah, bez slanja poteza (server isto proverava)
+    const locked = zoneAt(this.zones.zones(), pos.x, pos.y, Date.now());
+    if (locked && locked.ownerId !== this.auth.user()?.id) {
+      this.notify(this.zoneLockedMessage(locked));
+      return;
+    }
 
     const res = await this.canvas.place(pos.x, pos.y, this.selectedColor());
     if (res.ok) {
@@ -81,7 +104,18 @@ export class CanvasPage {
     }
     if (res.error === 'COOLDOWN' && res.retryInMs) this.cooldown.startFor(res.retryInMs);
     if (res.error === 'UNAUTHORIZED') this.auth.sessionExpired();
+    if (res.error === 'ZONE_LOCKED') {
+      const zone = this.zones.zones().find((z) => z.id === res.lockId);
+      if (!zone) void this.zones.load(); // zona koju klijent još ne zna
+      this.notify(zone ? this.zoneLockedMessage(zone) : placeErrorMessage('ZONE_LOCKED'));
+      return;
+    }
     this.notify(placeErrorMessage(res.error, res.retryInMs));
+  }
+
+  private zoneLockedMessage(zone: Zone): string {
+    const left = formatRemaining(remainingMs(zone.expiresAt, Date.now()));
+    return `Ovaj deo platna je zaključao ${zone.ownerName}, još ${left}.`;
   }
 
   protected openInfo(pos: PixelPos): void {

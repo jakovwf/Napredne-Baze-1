@@ -8,6 +8,8 @@ import type {
   PixelPlaceAck,
   PixelPlacePayload,
   ServerToClientEvents,
+  Zone,
+  ZoneReleasedPayload,
 } from '@pixelboard/shared';
 import { Subject } from 'rxjs';
 import { Socket, io } from 'socket.io-client';
@@ -46,6 +48,9 @@ export class SocketService {
   readonly statusChange$ = new Subject<{ from: CanvasStatus; to: CanvasStatus }>();
   /** nova poruka u chatu (i sopstvena, server je šalje svima) */
   readonly chatMessage$ = new Subject<ChatMessagePayload>();
+  /** nova aktivna zona i zona koja više nije aktivna */
+  readonly zoneLocked$ = new Subject<Zone>();
+  readonly zoneReleased$ = new Subject<ZoneReleasedPayload>();
 
   connect(): void {
     if (this.socket) return;
@@ -69,6 +74,8 @@ export class SocketService {
     });
     socket.on('presence:count', ({ online }) => this.online.set(online));
     socket.on('chat:message', (message) => this.chatMessage$.next(message));
+    socket.on('zone:locked', (zone) => this.zoneLocked$.next(zone));
+    socket.on('zone:released', (payload) => this.zoneReleased$.next(payload));
   }
 
   /** posle prijave i odjave: nova konekcija da server ponovo pročita identitet iz kolačića */

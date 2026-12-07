@@ -6,12 +6,14 @@ import {
   afterNextRender,
   effect,
   inject,
+  input,
   output,
   viewChild,
 } from '@angular/core';
 import { MatMiniFabButton } from '@angular/material/button';
 import { CanvasService } from '../canvas';
-import { View, fitView, isClick, panBy, screenToPixel, zoomAt } from '../viewport';
+import { Rect, rectFromPoints } from '../../zones/zone-logic';
+import { View, fitView, isClick, panBy, screenToCanvas, screenToPixel, zoomAt } from '../viewport';
 
 export interface PixelPos {
   x: number;
@@ -49,6 +51,11 @@ export class CanvasView {
   /** piksel ispod kursora (null je van platna); najviše jednom po frame-u */
   readonly hover = output<PixelPos | null>();
 
+  /** režim izbora zone: prevlačenje jednim prstom ili mišem bira pravougaonik umesto pomeranja */
+  readonly selectMode = input(false);
+  /** izabrani pravougaonik (odsečen na platno), pri svakoj promeni tokom prevlačenja */
+  readonly selection = output<Rect>();
+
   private view: View = { scale: 1, tx: 0, ty: 0 };
   private userMoved = false;
   private fitted = false;
@@ -63,6 +70,9 @@ export class CanvasView {
   private hoverPos: { x: number; y: number } | null = null;
   private lastHover: PixelPos | null = null;
   private hoverEmitted = false;
+  /** početni piksel izbora zone dok traje prevlačenje */
+  private selectStart: PixelPos | null = null;
+  private lastSelection: Rect | null = null;
 
   constructor() {
     // kad se platno prvi put učita, uklopi ga u ekran
@@ -132,7 +142,10 @@ export class CanvasView {
 
   private apply(): void {
     const { scale, tx, ty } = this.view;
-    this.stage().nativeElement.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+    const stage = this.stage().nativeElement;
+    stage.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+    // slojevi unutar stage-a (zone) računaju debljinu linija i veličinu teksta u ekranskim px
+    stage.style.setProperty('--inv-scale', String(1 / scale));
     this.updateCursor();
   }
 
@@ -164,6 +177,14 @@ export class CanvasView {
     const p = this.local(e);
     this.pointers.set(e.pointerId, p);
 
+    if (this.pointers.size === 1 && this.selectMode()) {
+      // izbor zone: početna tačka, pa pravougaonik 1x1 dok se ne povuče
+      this.selectStart = screenToCanvas(this.view, p.x, p.y);
+      this.lastSelection = null;
+      this.emitSelection(this.selectStart);
+      return;
+    }
+
     if (this.pointers.size === 1) {
       this.drag = { startX: p.x, startY: p.y, moved: false };
       this.longPressFired = false;
@@ -178,7 +199,8 @@ export class CanvasView {
         }, LONG_PRESS_MS);
       }
     } else if (this.pointers.size === 2) {
-      // pinch: od ovog trenutka nije klik
+      // pinch: od ovog trenutka nije klik (ni izbor zone)
+      this.selectStart = null;
       this.cancelLongPress();
       if (this.drag) this.drag.moved = true;
       this.pinchDist = this.pointerDistance();
@@ -192,6 +214,11 @@ export class CanvasView {
     if (e.pointerType === 'mouse') this.queueHover(p);
     if (!prev) return;
     this.pointers.set(e.pointerId, p);
+
+    if (this.selectStart && this.pointers.size === 1) {
+      this.emitSelection(screenToCanvas(this.view, p.x, p.y));
+      return;
+    }
 
     if (this.pointers.size === 2) {
       // pinch zoom oko centra između prstiju i pomeranje centra (pan)
@@ -235,6 +262,12 @@ export class CanvasView {
     this.cancelLongPress();
     this.viewport().nativeElement.classList.remove('dragging');
 
+    if (this.selectStart) {
+      // kraj izbora zone; poslednji pravougaonik je već poslat
+      if (this.pointers.size === 0) this.selectStart = null;
+      return;
+    }
+
     if (wasSingle && this.drag && !this.drag.moved && !this.longPressFired) {
       const px = this.pixelAt(p);
       if (px) this.pixelClick.emit(px);
@@ -245,6 +278,7 @@ export class CanvasView {
 
   private readonly onPointerCancel = (e: PointerEvent): void => {
     this.pointers.delete(e.pointerId);
+    if (this.pointers.size === 0) this.selectStart = null;
     this.cancelLongPress();
     this.viewport().nativeElement.classList.remove('dragging');
     if (this.pointers.size === 0) this.drag = null;
@@ -260,6 +294,19 @@ export class CanvasView {
     const px = this.pixelAt(this.local(e));
     if (px) this.pixelInfo.emit(px);
   };
+
+  /** pravougaonik od početka izbora do tačke, samo kad se promeni */
+  private emitSelection(to: PixelPos): void {
+    const size = this.canvas.size();
+    if (!size || !this.selectStart) return;
+    const r = rectFromPoints(this.selectStart, to, size.width, size.height);
+    const last = this.lastSelection;
+    if (last && last.x1 === r.x1 && last.y1 === r.y1 && last.x2 === r.x2 && last.y2 === r.y2) {
+      return;
+    }
+    this.lastSelection = r;
+    this.selection.emit(r);
+  }
 
   private pointerDistance(): number {
     const [a, b] = [...this.pointers.values()];

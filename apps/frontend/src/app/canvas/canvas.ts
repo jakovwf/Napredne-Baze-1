@@ -22,6 +22,8 @@ export interface CanvasConfig {
   cooldownMs: number;
   status: CanvasStatus;
   palette: string[];
+  /** najveća površina zone u pikselima */
+  zoneMaxArea?: number;
 }
 
 export type PlaceResult =

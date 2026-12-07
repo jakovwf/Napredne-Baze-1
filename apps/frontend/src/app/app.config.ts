@@ -8,6 +8,7 @@ import {
 import { provideRouter } from '@angular/router';
 import { CanvasService } from './canvas/canvas';
 import { ChatStore } from './chat/chat.store';
+import { ZonesStore } from './zones/zones.store';
 import { AuthStore } from './core/auth/auth.store';
 import { credentialsInterceptor } from './core/http/credentials-interceptor';
 import { SocketService } from './core/socket/socket';
@@ -29,9 +30,11 @@ export const appConfig: ApplicationConfig = {
       const canvas = inject(CanvasService);
       const socket = inject(SocketService);
       const chat = inject(ChatStore);
+      const zones = inject(ZonesStore);
       await auth.init();
       canvas.start(); // pretplata na socket događaje pre connect()
       chat.start();
+      zones.start();
       socket.connect();
     }),
   ],

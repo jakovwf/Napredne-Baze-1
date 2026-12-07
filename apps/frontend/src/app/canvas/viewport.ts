@@ -58,6 +58,14 @@ export function screenToPixel(
   return { x, y };
 }
 
+/** koordinate u kontejneru u piksel platna, bez provere granica (za izbor zone prevlačenjem) */
+export function screenToCanvas(view: View, sx: number, sy: number): { x: number; y: number } {
+  return {
+    x: Math.floor((sx - view.tx) / view.scale),
+    y: Math.floor((sy - view.ty) / view.scale),
+  };
+}
+
 /** razlikuje klik od prevlačenja: pomeraj manji ili jednak pragu je klik */
 export function isClick(dx: number, dy: number, threshold = 5): boolean {
   return Math.hypot(dx, dy) <= threshold;

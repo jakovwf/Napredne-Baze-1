@@ -1,0 +1,23 @@
+@for (z of zones.zones(); track z.id) {
+  <div
+    class="zone"
+    [class.mine]="z.ownerId === myId()"
+    [style.left.px]="z.x1"
+    [style.top.px]="z.y1"
+    [style.width.px]="z.x2 - z.x1 + 1"
+    [style.height.px]="z.y2 - z.y1 + 1"
+  >
+    <span class="label">{{ z.ownerName }} · {{ remaining(z) }}</span>
+  </div>
+}
+
+@if (zones.selecting() && zones.selection(); as s) {
+  <div
+    class="selection"
+    [class.invalid]="selectionTooLarge()"
+    [style.left.px]="s.x1"
+    [style.top.px]="s.y1"
+    [style.width.px]="s.x2 - s.x1 + 1"
+    [style.height.px]="s.y2 - s.y1 + 1"
+  ></div>
+}

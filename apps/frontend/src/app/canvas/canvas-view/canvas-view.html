@@ -8,6 +8,8 @@
   <div #stage class="stage">
     <canvas #canvasEl class="canvas"></canvas>
     <div #cursorEl class="cursor" hidden></div>
+    <!-- slojevi preko platna (zone); skaliraju se zajedno sa platnom -->
+    <ng-content />
   </div>
 
   <div class="zoom-controls" role="group" aria-label="Zumiranje">

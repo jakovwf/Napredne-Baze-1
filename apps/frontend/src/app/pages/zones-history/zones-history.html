@@ -1,0 +1,62 @@
+<section class="page">
+  <header class="head">
+    <h1>Istorija zona</h1>
+    <a mat-button routerLink="/">Nazad na platno</a>
+  </header>
+
+  @if (auth.status() === 'authenticated') {
+    <mat-slide-toggle [checked]="mine()" (change)="setMine($event.checked)"
+      >Samo moje</mat-slide-toggle
+    >
+  }
+
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Vlasnik</th>
+          <th>Koordinate</th>
+          <th>Zaključana</th>
+          <th>Trajanje</th>
+          <th>Kraj</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (z of items(); track z.id) {
+          <tr>
+            <td>{{ z.ownerName }}</td>
+            <td class="num">({{ z.x1 }}, {{ z.y1 }}) – ({{ z.x2 }}, {{ z.y2 }})</td>
+            <td class="num">{{ z.lockedAt | date: 'dd.MM.yyyy. HH:mm' }}</td>
+            <td class="num">{{ durationMin(z) }} min</td>
+            <td>
+              {{ endLabel(z) }}
+              @if (z.releasedAt) {
+                <span class="muted">({{ z.releasedAt | date: 'HH:mm:ss' }})</span>
+              }
+            </td>
+          </tr>
+        } @empty {
+          @if (!loading()) {
+            <tr>
+              <td colspan="5" class="empty">Nema zona.</td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+
+  @if (!done() || error()) {
+    <button mat-stroked-button type="button" [disabled]="loading()" (click)="loadMore()">
+      Učitaj još
+    </button>
+  }
+</section>

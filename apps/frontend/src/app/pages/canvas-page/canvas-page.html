@@ -2,10 +2,14 @@
   <div class="stage-area">
     <app-canvas-view
       class="view"
+      [selectMode]="zones.selecting()"
+      (selection)="zones.setSelection($event)"
       (pixelClick)="onPixelClick($event)"
       (pixelInfo)="openInfo($event)"
       (hover)="onHover($event)"
-    />
+    >
+      <app-zone-layer />
+    </app-canvas-view>
 
     <!-- banneri statusa -->
     <div class="banners">
@@ -48,6 +52,7 @@
           Informacije
         </button>
       </div>
+      <app-zone-panel />
       <app-palette
         [colors]="palette()"
         [selected]="selectedColor()"
