@@ -16,6 +16,7 @@ import {
   MovesReaderService,
 } from '../snapshot/moves-reader.service';
 import { SnapshotMeta, SnapshotsService } from '../snapshot/snapshots.service';
+import { ZoneLocksService } from '../zone-locks/zone-locks.service';
 import { CanvasGateway } from './canvas.gateway';
 
 const LOCK_PX = 600_000; // 10 min, dovoljno da oporavak stane; bez obnavljanja
@@ -23,7 +24,7 @@ const CHECK_EVERY_MS = 5_000;
 const HOUR_MS = 3_600_000;
 
 /**
- * inicijalizacija i oporavak platna. kad `canvas:main` ne postoji ili status nije `ready`
+ * inicijalizacija i oporavak platna i aktivnih zona. kad `canvas:main` ne postoji ili status nije `ready`
  * (prvi start ili gubitak Redisa), platno se vraća iz poslednjeg upotrebljivog snapshot-a
  * u Cassandri plus replay poteza posle njega. radi pod lock-om `lock:recovery`, pri startu
  * i periodično na ~5 s, u pozadini (ne blokira start api-ja).
@@ -45,6 +46,7 @@ export class RecoveryService
     private readonly gateway: CanvasGateway,
     private readonly snapshots: SnapshotsService,
     private readonly moves: MovesReaderService,
+    private readonly zones: ZoneLocksService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -128,11 +130,14 @@ export class RecoveryService
         cooldown_ms: cooldownMs,
       })
       .exec();
+    // aktivne zone iz Cassandre, pre statusa ready: dok status nije ready place_pixel.lua i
+    // lock_zone.lua odbijaju, pa niko ne može da boji u zoni koja još nije vraćena
+    const zones = await this.zones.restoreActive();
     await this.setStatus('ready');
 
     this.recoveries++;
     this.logger.log(
-      `platno spremno (${width}x${height}, verzija ${version}, ${source}) za ${Date.now() - started} ms`,
+      `platno spremno (${width}x${height}, verzija ${version}, ${source}, zona: ${zones}) za ${Date.now() - started} ms`,
     );
   }
 

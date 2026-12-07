@@ -37,7 +37,7 @@ describe('infra (integration)', () => {
     await redis.client.del(key);
   });
 
-  it('cassandra koristi test keyspace sa svih 9 tabela iz šeme', async () => {
+  it('cassandra koristi test keyspace sa svih 10 tabela iz šeme', async () => {
     expect(cassandra.client.keyspace).toBe('pixelboard_test');
     const result = await cassandra.execute(
       'SELECT table_name FROM system_schema.tables WHERE keyspace_name = ?',
@@ -53,6 +53,7 @@ describe('infra (integration)', () => {
       'users_by_username',
       'zone_locks_active',
       'zone_locks_by_month',
+      'zone_locks_by_owner',
     ]);
   });
 

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { HEATMAP_GRID } from '@pixelboard/shared';
-import { concurrent, types } from 'cassandra-driver';
+import { Client, concurrent, types } from 'cassandra-driver';
 import { CassandraService } from '../../cassandra/cassandra.service';
 import type { Move } from './move-record';
 
@@ -80,38 +80,37 @@ export class MoveWriter {
 
   /** baca grešku ako bilo koji upis padne; pozivalac tada ne sme da potvrdi poruke */
   async writeFacts(moves: Move[]): Promise<void> {
-    const failed = await this.runAll(factStatements(moves));
+    const failed = await executeAll(this.db.client, factStatements(moves));
     if (failed.length > 0) throw failed[0].error;
   }
 
   /** primenjuje brojače i vraća samo one koji nisu uspeli, da ponovni pokušaj ne duplira ostale */
   async applyCounters(statements: Statement[]): Promise<Statement[]> {
-    const failed = await this.runAll(statements);
+    const failed = await executeAll(this.db.client, statements);
     return failed.map((f) => f.statement);
   }
+}
 
-  private async runAll(
-    statements: Statement[],
-  ): Promise<{ statement: Statement; error: Error }[]> {
-    if (statements.length === 0) return [];
-    // prepared statement-i, konkurentno (najviše CONCURRENCY upita odjednom);
-    // greške se skupljaju umesto da prekinu ostale upise
-    const result = await concurrent.executeConcurrent(
-      this.db.client,
-      statements,
-      {
-        concurrencyLevel: CONCURRENCY,
-        raiseOnFirstError: false,
-        collectResults: true,
-      },
-    );
-    // za neuspeo upit je na istom mestu u nizu Error umesto ResultSet-a
-    const failed: { statement: Statement; error: Error }[] = [];
-    (result.resultItems as unknown[]).forEach((item, i) => {
-      if (item instanceof Error) {
-        failed.push({ statement: statements[i], error: item });
-      }
-    });
-    return failed;
-  }
+/**
+ * izvršava upite kao prepared statement-e, konkurentno (najviše CONCURRENCY odjednom);
+ * greške se skupljaju umesto da prekinu ostale upise. vraća samo neuspele.
+ */
+export async function executeAll(
+  client: Client,
+  statements: Statement[],
+): Promise<{ statement: Statement; error: Error }[]> {
+  if (statements.length === 0) return [];
+  const result = await concurrent.executeConcurrent(client, statements, {
+    concurrencyLevel: CONCURRENCY,
+    raiseOnFirstError: false,
+    collectResults: true,
+  });
+  // za neuspeo upit je na istom mestu u nizu Error umesto ResultSet-a
+  const failed: { statement: Statement; error: Error }[] = [];
+  (result.resultItems as unknown[]).forEach((item, i) => {
+    if (item instanceof Error) {
+      failed.push({ statement: statements[i], error: item });
+    }
+  });
+  return failed;
 }

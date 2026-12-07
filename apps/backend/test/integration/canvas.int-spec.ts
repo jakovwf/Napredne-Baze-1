@@ -88,7 +88,7 @@ describe('canvas (integration)', () => {
   });
 
   describe('GET /api/canvas/config', () => {
-    it('vraća dimenzije, cooldown, status i paletu', async () => {
+    it('vraća dimenzije, cooldown, status, paletu i najveću površinu zone', async () => {
       const res = await http().get('/api/canvas/config').expect(200);
       expect(res.body).toEqual({
         width: W,
@@ -96,6 +96,7 @@ describe('canvas (integration)', () => {
         cooldownMs: Number(process.env.COOLDOWN_MS),
         status: 'ready',
         palette: PALETTE,
+        zoneMaxArea: Number(process.env.ZONE_MAX_AREA),
       });
     });
   });

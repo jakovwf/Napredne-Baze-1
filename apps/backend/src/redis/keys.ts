@@ -15,10 +15,12 @@ export const RedisKeys = {
 
   // zone
   zonesActive: (): string => 'zones:active',
-  zone: (lockId: string): string => `zone:${lockId}`,
+  zone: (id: string): string => `zone:${id}`,
+  zonesUpdates: (): string => 'zones:updates', // pub/sub kanal
 
   // streamovi i pub/sub
   streamMoves: (): string => 'stream:moves',
+  streamEvents: (): string => 'stream:events',
   canvasUpdates: (): string => 'canvas:updates', // pub/sub kanal
   chatGlobal: (): string => 'chat:global',
 

@@ -60,6 +60,9 @@ describe('oporavak platna (integration)', () => {
   const resetAll = async () => {
     await cassandra.execute('TRUNCATE canvas_snapshots');
     await cassandra.execute('TRUNCATE moves_by_time');
+    // persister iz ovog testa upisuje i istoriju nasumičnih piksela; bez brisanja bi
+    // pixel-history.int-spec (ako se izvrši posle) video tuđe poteze na svojim pikselima
+    await cassandra.execute('TRUNCATE pixel_history');
     await flushTestDb(redis.client);
   };
 

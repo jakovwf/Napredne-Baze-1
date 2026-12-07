@@ -65,33 +65,47 @@ CREATE TABLE IF NOT EXISTS color_usage_daily (
   PRIMARY KEY ((day), color)
 );
 
--- q7: istorija zaključanih zona, po mesecu
+-- q7: istorija svih zona po mesecu zaključavanja, najnovije prvo
+-- red se upisuje pri zaključavanju, a released_at i release_reason pri oslobađanju (UPDATE);
+-- isti (month, locked_at, zone_id) je isti red, pa je ponovljen upis iz streama bezbedan
 CREATE TABLE IF NOT EXISTS zone_locks_by_month (
-  month       text,           -- 'YYYYMM'
-  created_at  timestamp,
-  lock_id     uuid,
+  month          text,        -- 'YYYY-MM' (utc, po locked_at)
+  locked_at      timestamp,
+  zone_id        uuid,
+  owner_id       uuid,
+  owner_name     text,
   x1 smallint, y1 smallint, x2 smallint, y2 smallint,
-  owner_id    uuid,
-  owner_name  text,
-  owner_type  text,           -- 'admin' | 'user'
-  reason      text,
-  expires_at  timestamp,
-  released_at timestamp,      -- null dok traje
-  released_by text,           -- 'expired' | username admina
-  PRIMARY KEY ((month), created_at, lock_id)
-) WITH CLUSTERING ORDER BY (created_at DESC, lock_id ASC);
+  expires_at     timestamp,
+  released_at    timestamp,   -- null dok zona traje
+  release_reason text,        -- 'manual' | 'expired'
+  PRIMARY KEY ((month), locked_at, zone_id)
+) WITH CLUSTERING ORDER BY (locked_at DESC, zone_id ASC);
 
--- q8: aktivne zone, za oporavak Redisa (red se briše na otključavanje ili istek)
+-- q8: istorija zona jednog korisnika ("moje zone"), najnovije prvo
+CREATE TABLE IF NOT EXISTS zone_locks_by_owner (
+  owner_id       uuid,
+  locked_at      timestamp,
+  zone_id        uuid,
+  owner_name     text,
+  x1 smallint, y1 smallint, x2 smallint, y2 smallint,
+  expires_at     timestamp,
+  released_at    timestamp,
+  release_reason text,
+  PRIMARY KEY ((owner_id), locked_at, zone_id)
+) WITH CLUSTERING ORDER BY (locked_at DESC, zone_id ASC);
+
+-- q8b: trenutno aktivne zone, za obnovu Redisa posle pada.
+-- red se upisuje sa USING TTL (preostalo trajanje zone), pa nestaje sam pri isteku;
+-- pri ručnom otključavanju se briše (DELETE)
 CREATE TABLE IF NOT EXISTS zone_locks_active (
   scope      text,            -- 'main'
-  lock_id    uuid,
-  x1 smallint, y1 smallint, x2 smallint, y2 smallint,
+  zone_id    uuid,
   owner_id   uuid,
   owner_name text,
-  owner_type text,
-  reason     text,
+  x1 smallint, y1 smallint, x2 smallint, y2 smallint,
+  locked_at  timestamp,
   expires_at timestamp,
-  PRIMARY KEY ((scope), lock_id)
+  PRIMARY KEY ((scope), zone_id)
 );
 
 -- q9: snapshot-ovi platna (oporavak i početna tačka replay-a)

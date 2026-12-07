@@ -1,3 +1,9 @@
+import {
+  ZONE_MAX_ACTIVE_DEFAULT,
+  ZONE_MAX_AREA_DEFAULT,
+  ZONE_MAX_PER_USER_DEFAULT,
+} from '@pixelboard/shared';
+
 export const APP_ROLES = ['api', 'worker'] as const;
 export type AppRole = (typeof APP_ROLES)[number];
 
@@ -18,6 +24,7 @@ export interface AppConfig {
   sessionTtlDays: number;
   persister: { batchSize: number; blockMs: number; claimIdleMs: number };
   snapshot: { minMoves: number; intervalMs: number; keep: number };
+  zones: { maxArea: number; maxPerUser: number; maxActive: number };
   cookieSecure: boolean;
   admin: { username: string; password: string };
 }
@@ -114,6 +121,11 @@ export function loadConfig(env: Env): AppConfig {
       minMoves: int('SNAPSHOT_MIN_MOVES', 10000, 1),
       intervalMs: int('SNAPSHOT_INTERVAL_MS', 300000, 1000),
       keep: int('SNAPSHOT_KEEP', 12, 1),
+    },
+    zones: {
+      maxArea: int('ZONE_MAX_AREA', ZONE_MAX_AREA_DEFAULT, 1),
+      maxPerUser: int('ZONE_MAX_PER_USER', ZONE_MAX_PER_USER_DEFAULT, 1),
+      maxActive: int('ZONE_MAX_ACTIVE', ZONE_MAX_ACTIVE_DEFAULT, 1),
     },
     cookieSecure: bool('COOKIE_SECURE', false),
     admin: { username: text('ADMIN_USERNAME'), password: adminPassword },

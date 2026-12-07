@@ -16,6 +16,10 @@ const defaults: Record<string, string> = {
   PERSISTER_BLOCK_MS: '200',
   PERSISTER_CLAIM_IDLE_MS: '0',
   SNAPSHOT_KEEP: '3',
+  // zone: malo platno (64x32), pa i mala ograničenja koja test može da dostigne
+  ZONE_MAX_AREA: '100',
+  ZONE_MAX_PER_USER: '1',
+  ZONE_MAX_ACTIVE: '3',
 };
 for (const [key, value] of Object.entries(defaults)) {
   process.env[key] ??= value;

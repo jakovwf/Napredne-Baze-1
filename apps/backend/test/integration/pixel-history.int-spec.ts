@@ -32,6 +32,16 @@ describe('GET /api/pixels/:x/:y/history (integration)', () => {
     configureApp(app);
     await app.init();
     cassandra = app.get(CassandraService);
+    // test proverava tačan sadržaj ova dva piksela, pa ne sme da zavisi od drugih testova
+    for (const [x, y] of [
+      [10, 20],
+      [0, 31],
+    ]) {
+      await cassandra.execute(
+        'DELETE FROM pixel_history WHERE x = ? AND y = ?',
+        [x, y],
+      );
+    }
     for (const st of factStatements(moves)) {
       await cassandra.execute(st.query, st.params);
     }

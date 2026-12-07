@@ -32,6 +32,8 @@ export interface CanvasConfig {
   cooldownMs: number;
   status: CanvasStatus;
   palette: readonly string[];
+  /** najveća površina zone u pikselima */
+  zoneMaxArea: number;
 }
 
 const LUA_ERRORS: Record<string, PixelPlaceError> = {
@@ -134,6 +136,7 @@ export class CanvasService {
       cooldownMs: Number(cd ?? this.config.canvas.cooldownMs),
       status: await this.getStatus(),
       palette: PALETTE,
+      zoneMaxArea: this.config.zones.maxArea,
     };
   }
 }
