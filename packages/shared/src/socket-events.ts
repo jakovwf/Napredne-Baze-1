@@ -1,5 +1,7 @@
 /** tipovi Socket.IO događaja; isti fajl koriste front i bek */
 
+import type { Zone, ZoneReleaseReason } from "./zones";
+
 /**
  * status platna. kad status pređe iz `recovering` u `ready` (oporavak posle gubitka Redisa),
  * klijent MORA ponovo da preuzme celo platno (`GET /api/canvas`) i da odbaci bafer. verzija
@@ -7,7 +9,6 @@
  * izgubljeni), pa filtriranje `version <= X-Canvas-Version` ne sme da se oslanja na staru verziju.
  */
 export type CanvasStatus = "ready" | "recovering";
-export type ZoneReleaseReason = "expired" | "admin";
 
 export interface PixelPlacePayload {
   x: number;
@@ -43,18 +44,12 @@ export interface CanvasStatusPayload {
   status: CanvasStatus;
 }
 
-export interface ZoneLockedPayload {
-  lockId: string;
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  ownerName: string;
-  expiresAt: number;
-}
+/** nova aktivna zona */
+export type ZoneLockedPayload = Zone;
 
+/** zona više nije aktivna: vlasnik ju je otključao (manual) ili je istekla (expired) */
 export interface ZoneReleasedPayload {
-  lockId: string;
+  id: string;
   reason: ZoneReleaseReason;
 }
 
