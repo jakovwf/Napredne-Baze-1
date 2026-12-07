@@ -1,6 +1,8 @@
 import { Injectable, signal } from '@angular/core';
 import type {
   CanvasStatus,
+  ChatMessagePayload,
+  ChatSendAck,
   ClientToServerEvents,
   PixelBatchPayload,
   PixelPlaceAck,
@@ -32,6 +34,8 @@ export class SocketService {
   readonly everConnected = signal(false);
   /** poslednji poznati status platna */
   readonly status = signal<CanvasStatus>('ready');
+  /** broj online korisnika (presence:count); null dok ne stigne prvi */
+  readonly online = signal<number | null>(null);
 
   /** svako (re)povezivanje; okidač za ponovno učitavanje platna */
   readonly connect$ = new Subject<void>();
@@ -40,6 +44,8 @@ export class SocketService {
   readonly batch$ = new Subject<PixelBatchPayload>();
   /** promena statusa platna: prethodni i novi */
   readonly statusChange$ = new Subject<{ from: CanvasStatus; to: CanvasStatus }>();
+  /** nova poruka u chatu (i sopstvena, server je šalje svima) */
+  readonly chatMessage$ = new Subject<ChatMessagePayload>();
 
   connect(): void {
     if (this.socket) return;
@@ -61,6 +67,8 @@ export class SocketService {
       this.status.set(status);
       this.statusChange$.next({ from, to: status });
     });
+    socket.on('presence:count', ({ online }) => this.online.set(online));
+    socket.on('chat:message', (message) => this.chatMessage$.next(message));
   }
 
   /** posle prijave i odjave: nova konekcija da server ponovo pročita identitet iz kolačića */
@@ -75,5 +83,15 @@ export class SocketService {
   async placePixel(payload: PixelPlacePayload): Promise<PixelPlaceAck> {
     if (!this.socket?.connected) throw new Error('not-connected');
     return this.socket.timeout(ACK_TIMEOUT_MS).emitWithAck('pixel:place', payload);
+  }
+
+  async sendChat(text: string): Promise<ChatSendAck> {
+    if (!this.socket?.connected) throw new Error('not-connected');
+    return this.socket.timeout(ACK_TIMEOUT_MS).emitWithAck('chat:send', { text });
+  }
+
+  /** "još sam tu"; server broji samo prijavljene */
+  heartbeat(): void {
+    if (this.socket?.connected) this.socket.emit('presence:heartbeat');
   }
 }

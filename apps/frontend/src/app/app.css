@@ -30,6 +30,10 @@
   flex: 1;
 }
 
+.online {
+  margin-right: 12px;
+}
+
 .conn {
   display: inline-flex;
   align-items: center;

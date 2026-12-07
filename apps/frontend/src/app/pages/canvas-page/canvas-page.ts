@@ -14,6 +14,7 @@ import { CooldownStore } from '../../canvas/cooldown.store';
 import { Palette } from '../../canvas/palette/palette';
 import { PixelHistoryDialog } from '../../canvas/pixel-history-dialog/pixel-history-dialog';
 import { placeErrorMessage } from '../../canvas/place-errors';
+import { ChatPanel } from '../../chat/chat-panel/chat-panel';
 
 interface HoverInfo {
   x: number;
@@ -21,10 +22,10 @@ interface HoverInfo {
   color: number;
 }
 
-/** glavna stranica: platno uživo, paleta i cooldown (prijavljeni) ili poziv na prijavu (gosti) */
+/** glavna stranica: platno uživo, chat, paleta i cooldown (prijavljeni) ili poziv na prijavu (gosti) */
 @Component({
   selector: 'app-canvas-page',
-  imports: [CanvasView, Palette, CooldownBadge, MatButton, MatProgressBar, RouterLink],
+  imports: [CanvasView, Palette, CooldownBadge, ChatPanel, MatButton, MatProgressBar, RouterLink],
   templateUrl: './canvas-page.html',
   styleUrl: './canvas-page.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

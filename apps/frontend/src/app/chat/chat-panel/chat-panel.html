@@ -1,0 +1,58 @@
+@if (chat.open()) {
+  <section class="panel" aria-label="Chat">
+    <header class="head">
+      <span class="title">Chat</span>
+      <button mat-button type="button" (click)="toggle()" aria-label="Zatvori chat">Zatvori</button>
+    </header>
+
+    <ol #list class="messages" aria-live="polite" (scroll)="onScroll(list)">
+      @for (m of chat.messages(); track m.id) {
+        <li class="msg" [class.mine]="m.uid === auth.user()?.id">
+          <span class="meta">
+            <span class="who">{{ m.username }}</span>
+            <time [attr.datetime]="m.ts | date: 'yyyy-MM-ddTHH:mm:ss'">{{
+              m.ts | date: 'HH:mm'
+            }}</time>
+          </span>
+          <span class="text">{{ m.text }}</span>
+        </li>
+      } @empty {
+        <li class="empty">Još nema poruka.</li>
+      }
+    </ol>
+
+    @if (chat.error()) {
+      <p class="error" role="alert">{{ chat.error() }}</p>
+    }
+
+    @if (auth.status() === 'authenticated') {
+      <form class="composer" (submit)="$event.preventDefault(); submit()">
+        <input
+          #box
+          class="input"
+          type="text"
+          placeholder="Poruka…"
+          aria-label="Poruka"
+          autocomplete="off"
+          [attr.maxlength]="maxLength"
+          [value]="text()"
+          (input)="onInput(box.value)"
+        />
+        <span class="counter" aria-hidden="true">{{ text().length }}/{{ maxLength }}</span>
+        <button
+          mat-flat-button
+          type="submit"
+          [disabled]="chat.sending() || text().trim().length === 0"
+        >
+          Pošalji
+        </button>
+      </form>
+    } @else {
+      <p class="guest">
+        Gosti mogu samo da čitaju. <a routerLink="/login">Prijavi se</a> da pišeš.
+      </p>
+    }
+  </section>
+} @else {
+  <button mat-flat-button type="button" class="open-btn" (click)="toggle()">Chat</button>
+}

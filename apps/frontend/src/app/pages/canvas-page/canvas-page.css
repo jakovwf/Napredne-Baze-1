@@ -52,6 +52,12 @@
   border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
+.chat {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+}
+
 .hover-chip {
   position: absolute;
   top: 12px;
