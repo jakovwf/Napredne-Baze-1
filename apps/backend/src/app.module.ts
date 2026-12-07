@@ -6,6 +6,8 @@ import { HealthModule } from './health/health.module';
 import { AuthModule } from './auth/auth.module';
 import { CanvasModule } from './canvas/canvas.module';
 import { HistoryModule } from './history/history.module';
+import { PresenceModule } from './presence/presence.module';
+import { ChatModule } from './chat/chat.module';
 
 /** modul za APP_ROLE=api */
 @Module({
@@ -17,6 +19,8 @@ import { HistoryModule } from './history/history.module';
     AuthModule,
     CanvasModule,
     HistoryModule,
+    PresenceModule,
+    ChatModule,
   ],
 })
 export class AppModule {}

@@ -23,16 +23,18 @@ import { RedisKeys } from '../redis/keys';
 import { RedisService } from '../redis/redis.service';
 import { CanvasService } from './canvas.service';
 
+/** socket.data: korisnika postavlja middleware u afterInit (gost nema korisnika) */
 interface SocketData {
   user?: PublicUser;
 }
-type CanvasServer = Server<
+/** svi gateway-i dele isti Socket.IO server, pa i ove tipove */
+export type CanvasServer = Server<
   ClientToServerEvents,
   ServerToClientEvents,
   Record<string, never>,
   SocketData
 >;
-type CanvasSocket = Socket<
+export type CanvasSocket = Socket<
   ClientToServerEvents,
   ServerToClientEvents,
   Record<string, never>,

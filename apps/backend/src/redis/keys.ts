@@ -22,6 +22,9 @@ export const RedisKeys = {
   canvasUpdates: (): string => 'canvas:updates', // pub/sub kanal
   chatGlobal: (): string => 'chat:global',
 
+  // rate limit
+  rlChat: (uid: string): string => `rl:chat:${uid}`,
+
   // distribuirani lock-ovi
   lockRecovery: (): string => 'lock:recovery',
   lockSnapshot: (): string => 'lock:snapshot',
