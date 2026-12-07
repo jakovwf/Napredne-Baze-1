@@ -62,13 +62,19 @@ export interface ChatSendPayload {
   text: string;
 }
 
-export type ChatSendAck = { ok: true } | { ok: false; error: string };
+export type ChatSendError = "UNAUTHORIZED" | "INVALID" | "RATE_LIMITED";
+
+export type ChatSendAck =
+  | { ok: true }
+  | { ok: false; error: ChatSendError; retryInMs?: number };
 
 export interface ChatMessagePayload {
+  /** ID poruke u stream-u chat:global (<ms>-<seq>) */
   id: string;
   uid: string;
   username: string;
   text: string;
+  /** epoch ms */
   ts: number;
 }
 
