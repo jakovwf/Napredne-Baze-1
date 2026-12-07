@@ -98,6 +98,22 @@ node tools/demo/canvas-hash.mjs http://localhost:8080   # čeka 503 dok oporavak
 
 Dok oporavak traje, `GET /api/canvas` vraća 503 sa `Retry-After`, potezi se odbijaju, a `GET /api/health` i dalje vraća 200 (u telu je `canvas: recovering`). Gubi se samo ono što još nije stiglo u Cassandru (po pravilu najviše sekunda poteza), kao i prolazno stanje Redisa: sesije (korisnici se ponovo prijavljuju) i cooldown-ovi.
 
+## Demo: botovi
+
+`tools/bots/bots.mjs` pokreće botove koji crtaju uzorak po platnu uživo (vidi se online brojač, chat, replay i statistika). Treba samo pokrenuta aplikacija; `socket.io-client` je već u workspace-u.
+
+```bash
+node tools/bots/bots.mjs --help
+node tools/bots/bots.mjs --bots 20 --pattern flag --url http://localhost:8080 --duration 120
+node tools/bots/bots.mjs --pattern text --text "NBP"
+node tools/bots/bots.mjs --pattern image --image slika.png   # samo PNG (8-bit RGB/RGBA)
+```
+
+Uzorci su `flag`, `noise`, `text`, `image` i `mandelbrot`. Pikseli uzorka se dele među botovima (round-robin), a svaki bot čeka tačno onoliko koliko server kaže (`cooldownMs`, odnosno `retryInMs` uz grešku COOLDOWN). Ctrl+C uredno gasi botove.
+
+- **Cooldown za demo.** Vrednost se čita iz Redisa (`config:canvas`), a iz `COOLDOWN_MS` se upisuje samo pri oporavku platna. Zato je najlakše promeniti je odmah, bez restarta: `docker compose exec redis redis-cli HSET config:canvas cooldown_ms 200`. Za 300×300 i 20 botova sa 5000 ms crtanje bi trajalo satima.
+- **Ograničenje registracije.** Dozvoljeno je `REGISTER_RATE_LIMIT` registracija po IP adresi na sat (podrazumevano 5). Za demo u `.env` postavi `REGISTER_RATE_LIMIT=1000` i pokreni `docker compose up -d api`. Nalozi botova se čuvaju u `tools/bots/.accounts.json` (u `.gitignore`), pa ponovno pokretanje ne troši registracije.
+
 ## Produkcija
 
 U `.env` postavi `NODE_ENV=production` i obavezno promeni `ADMIN_PASSWORD`; u produkciji backend odbija prazan ili `change-me` `ADMIN_PASSWORD`. Na serveru sa HTTPS-om postavi `COOKIE_SECURE=true`.

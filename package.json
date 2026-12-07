@@ -14,7 +14,8 @@
     "build:shared": "npm run build -w @pixelboard/shared",
     "build": "npm run build:shared && npm run build -w backend && npm run build -w frontend",
     "lint": "npm run build:shared && npm run lint --workspaces --if-present",
-    "test": "npm run build:shared && npm test --workspaces --if-present",
+    "test": "npm run build:shared && npm test --workspaces --if-present && npm run test:bots",
+    "test:bots": "node --test tools/bots/patterns.test.mjs",
     "start:api": "npm run build:shared && npm run start:api -w backend",
     "start:worker": "npm run build:shared && npm run start:worker -w backend",
     "start:frontend": "npm run start -w frontend"
