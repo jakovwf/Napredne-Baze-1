@@ -1,0 +1,70 @@
+<section class="page">
+  <header class="head">
+    <h1>Replay crteža</h1>
+    <a mat-button routerLink="/">Nazad na platno</a>
+  </header>
+
+  @if (store.status() === 'loading' || store.buffering()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  @switch (store.status()) {
+    @case ('empty') {
+      <p class="note">Još nema sačuvanih podataka za replay.</p>
+    }
+    @case ('error') {
+      <p class="note error" role="alert">Replay nije učitan.</p>
+      <button mat-stroked-button type="button" (click)="store.init()">Pokušaj ponovo</button>
+    }
+  }
+
+  <div class="stage" [hidden]="store.status() === 'empty'">
+    <canvas #canvas class="board" aria-label="Platno u replay-u"></canvas>
+  </div>
+
+  @if (store.range(); as range) {
+    @if (range.from !== null && range.to !== null) {
+      <div class="controls">
+        <div class="row">
+          <button
+            mat-flat-button
+            type="button"
+            class="play"
+            [disabled]="store.status() !== 'ready'"
+            (click)="toggle()"
+          >
+            {{ store.playing() ? 'Pauza' : 'Pusti' }}
+          </button>
+
+          <mat-button-toggle-group
+            aria-label="Brzina"
+            hideSingleSelectionIndicator
+            [value]="store.speed()"
+            (change)="setSpeed($event.value)"
+          >
+            @for (s of speeds; track s) {
+              <mat-button-toggle [value]="s">×{{ s }}</mat-button-toggle>
+            }
+          </mat-button-toggle-group>
+
+          <span class="time" role="status">{{ store.time() | date: 'dd.MM.yyyy. HH:mm:ss' }}</span>
+        </div>
+
+        <input
+          class="slider"
+          type="range"
+          aria-label="Vreme replay-a"
+          [min]="range.from"
+          [max]="range.to"
+          step="1000"
+          [value]="store.time()"
+          (change)="onSeek($event)"
+        />
+        <div class="ends">
+          <span>{{ range.from | date: 'dd.MM. HH:mm' }}</span>
+          <span>{{ range.to | date: 'dd.MM. HH:mm' }}</span>
+        </div>
+      </div>
+    }
+  }
+</section>
