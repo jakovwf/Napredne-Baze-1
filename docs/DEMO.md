@@ -101,6 +101,23 @@ node tools/demo/canvas-hash.mjs http://localhost:8080
 
 Dok oporavak traje, UI prikazuje „Platno se vraća, sačekaj trenutak…“, a potezi se odbijaju. `RecoveryService` uzima najnoviji snapshot i primenjuje poteze iz `moves_by_time` posle `last_stream_id`. Sesije su bile u Redisu, pa se korisnici ponovo prijavljuju.
 
+Worker za to vreme sam ponovo pravi consumer grupe i nastavlja da upisuje poteze u Cassandru:
+
+```bash
+docker compose logs --since 2m worker | grep consumer
+# WARN [Persister] nema consumer grupe za stream:moves (Redis obrisan), pravim je ponovo
+# WARN [EventsPersister] nema consumer grupe za stream:events (Redis obrisan), pravim je ponovo
+docker compose exec redis redis-cli ZRANGE zones:active 0 -1   # zona iz koraka 4 je vraćena, ako još traje
+```
+
+`config:canvas` se posle gubitka pravi iz `COOLDOWN_MS` (5000 ms). Ako botovi treba ponovo da crtaju brzo, vrati cooldown:
+
+```bash
+docker compose exec redis redis-cli HSET config:canvas cooldown_ms 200
+```
+
+Botove koji su radili tokom gubitka pokreni ponovo: nalozi su u Cassandri, pa se prijave istim nalozima iz `tools/bots/.accounts.json`.
+
 ## 7. Pogled u baze
 
 **Redis** (`docker compose exec redis redis-cli <komanda>`):

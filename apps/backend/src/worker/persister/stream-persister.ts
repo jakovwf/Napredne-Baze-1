@@ -134,12 +134,22 @@ export abstract class StreamPersister
       } catch (err) {
         if (this.stopping) break;
         const msg = (err as Error).message;
-        this.logger.error(`greška u petlji: ${msg}`);
-        // Redis je obrisan pa su nestali i stream i grupa: napravi grupu i nastavi
+        // Redis je obrisan pa su nestali i stream i grupa: to je očekivano posle pada,
+        // pa samo upozorenje, nova grupa i odmah nastavak čitanja
         if (msg.includes('NOGROUP')) {
-          await this.ensureGroup().catch((e: Error) =>
-            this.logger.error(`pravljenje grupe nije uspelo: ${e.message}`),
+          this.logger.warn(
+            `nema consumer grupe za ${this.stream} (Redis obrisan), pravim je ponovo`,
           );
+          try {
+            await this.ensureGroup();
+            continue;
+          } catch (e) {
+            this.logger.error(
+              `pravljenje grupe nije uspelo: ${(e as Error).message}`,
+            );
+          }
+        } else {
+          this.logger.error(`greška u petlji: ${msg}`);
         }
         await sleep(RETRY_PAUSE_MS);
       }

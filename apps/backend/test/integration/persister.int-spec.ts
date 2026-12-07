@@ -1,4 +1,4 @@
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
 import { CassandraModule } from '../../src/cassandra/cassandra.module';
@@ -238,11 +238,20 @@ describe('persister (integration)', () => {
     await waitFor(() => drained(seed[0].id));
 
     // Redis izgubi sve, pa nestanu i stream i grupa
+    const errors = jest.spyOn(Logger.prototype, 'error');
+    const warnings = jest.spyOn(Logger.prototype, 'warn');
     await flushTestDb(redis.client);
     for (const m of seed.slice(1)) await xadd(m.id, toFields(m));
 
     await waitFor(() => drained(seed[3].id), 20_000);
     expect(await movesInBucket(bucketOf(seed))).toBe(4);
+    // očekivan slučaj posle pada Redisa: upozorenje, ne ERROR u logu
+    expect(errors).not.toHaveBeenCalled();
+    expect(warnings).toHaveBeenCalledWith(
+      expect.stringContaining('nema consumer grupe'),
+    );
+    errors.mockRestore();
+    warnings.mockRestore();
   });
 
   it('trimovanje ne briše pending ni nepročitane poruke', async () => {
