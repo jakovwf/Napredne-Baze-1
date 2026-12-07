@@ -34,6 +34,13 @@
   margin-right: 12px;
 }
 
+.credits {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: #ffd54f;
+}
+
 .conn {
   display: inline-flex;
   align-items: center;

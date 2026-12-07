@@ -1,4 +1,6 @@
 import {
+  MARKET_EARN_PER_MOVE_DEFAULT,
+  MARKET_START_CREDITS_DEFAULT,
   ZONE_MAX_ACTIVE_DEFAULT,
   ZONE_MAX_AREA_DEFAULT,
   ZONE_MAX_PER_USER_DEFAULT,
@@ -36,6 +38,7 @@ export interface AppConfig {
   persister: { batchSize: number; blockMs: number; claimIdleMs: number };
   snapshot: { minMoves: number; intervalMs: number; keep: number };
   zones: { maxArea: number; maxPerUser: number; maxActive: number };
+  market: { startCredits: number; earnPerMove: number };
   /** pokušaja registracije po IP adresi na sat */
   registerRateLimit: number;
   cookieSecure: boolean;
@@ -143,6 +146,14 @@ export function loadConfig(env: Env): AppConfig {
       maxArea: int('ZONE_MAX_AREA', ZONE_MAX_AREA_DEFAULT, 1),
       maxPerUser: int('ZONE_MAX_PER_USER', ZONE_MAX_PER_USER_DEFAULT, 1),
       maxActive: int('ZONE_MAX_ACTIVE', ZONE_MAX_ACTIVE_DEFAULT, 1),
+    },
+    market: {
+      startCredits: int(
+        'MARKET_START_CREDITS',
+        MARKET_START_CREDITS_DEFAULT,
+        0,
+      ),
+      earnPerMove: int('MARKET_EARN_PER_MOVE', MARKET_EARN_PER_MOVE_DEFAULT, 0),
     },
     registerRateLimit: int('REGISTER_RATE_LIMIT', 5, 1),
     cookieSecure: bool('COOKIE_SECURE', false),

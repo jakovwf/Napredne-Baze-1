@@ -32,6 +32,8 @@ export async function seedCanvas(client: Redis): Promise<void> {
       cooldown_ms: cooldownMs,
     })
     .set('canvas:status', 'ready')
+    // da periodični oporavak ne učitava kredite i heat iz Cassandre usred testa
+    .set('market:loaded', '1')
     .exec();
 }
 
@@ -54,7 +56,9 @@ export function placeViaLua(
       'canvas:version',
       'config:canvas',
       'canvas:updates',
+      'wallet:balances',
+      'heat:cells',
     ],
-    [uid, 'tester', x, y, color, Date.now(), 'admin'],
+    [uid, 'tester', x, y, color, Date.now(), 'admin', 500, 1, 10],
   ) as Promise<(string | number)[]>;
 }

@@ -126,7 +126,8 @@ describe('canvas gateway (integration)', () => {
       y: 6,
       color: 4,
     });
-    expect(ack).toEqual({ ok: true, cooldownMs: 100 });
+    // ack nosi i krediti posle poteza; njih proverava wallet.int-spec
+    expect(ack).toMatchObject({ ok: true, cooldownMs: 100 });
 
     const [p1, p2] = await Promise.all([b1, b2]);
     expect(p1.p).toEqual([[5, 6, 4]]);

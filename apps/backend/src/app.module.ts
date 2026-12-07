@@ -11,6 +11,7 @@ import { ChatModule } from './chat/chat.module';
 import { ZonesModule } from './zones/zones.module';
 import { ReplayModule } from './replay/replay.module';
 import { StatsModule } from './stats/stats.module';
+import { WalletModule } from './market/wallet.module';
 
 /** modul za APP_ROLE=api */
 @Module({
@@ -27,6 +28,7 @@ import { StatsModule } from './stats/stats.module';
     ZonesModule,
     ReplayModule,
     StatsModule,
+    WalletModule,
   ],
 })
 export class AppModule {}

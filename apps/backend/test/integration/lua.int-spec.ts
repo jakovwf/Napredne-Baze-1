@@ -67,8 +67,10 @@ describe('lua skripte (integration)', () => {
         RedisKeys.canvasVersion(),
         RedisKeys.configCanvas(),
         RedisKeys.canvasUpdates(),
+        RedisKeys.walletBalances(),
+        RedisKeys.heatCells(),
       ],
-      [user.id, user.username, x, y, color, nowMs, user.role],
+      [user.id, user.username, x, y, color, nowMs, user.role, 500, 1, 10],
     ) as Promise<(string | number)[]>;
 
   const pixelAt = async (x: number, y: number) => {
@@ -110,6 +112,8 @@ describe('lua skripte (integration)', () => {
         '2',
         'c',
         '5',
+        'bal',
+        '501',
       ]);
 
       const ttl = await redis.client.pttl(RedisKeys.cooldown(user.id));
@@ -148,7 +152,7 @@ describe('lua skripte (integration)', () => {
       ]) {
         expect(await place(u, x, y, 1)).toEqual(['ERR_INVALID_COORDS']);
       }
-      expect(await place(u, W - 1, H - 1, 1)).toHaveLength(4); // poslednji piksel je u opsegu
+      expect((await place(u, W - 1, H - 1, 1))[0]).toBe('OK'); // poslednji piksel je u opsegu
       expect(await redis.client.get(RedisKeys.canvasVersion())).toBe('1');
     });
 

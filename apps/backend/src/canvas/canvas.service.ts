@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  HEATMAP_CELL_SIZE,
   PALETTE,
   type CanvasStatus,
   type PixelPlaceError,
@@ -11,7 +12,14 @@ import { LuaScriptsService } from '../redis/lua-scripts.service';
 import { RedisService } from '../redis/redis.service';
 
 export type PlaceOutcome =
-  | { ok: true; version: number; streamId: string; cooldownMs: number }
+  | {
+      ok: true;
+      version: number;
+      streamId: string;
+      cooldownMs: number;
+      /** krediti posle poteza; nema ih za admina */
+      balance?: number;
+    }
   | {
       ok: false;
       error: PixelPlaceError;
@@ -74,17 +82,31 @@ export class CanvasService {
         RedisKeys.canvasVersion(),
         RedisKeys.configCanvas(),
         RedisKeys.canvasUpdates(),
+        RedisKeys.walletBalances(),
+        RedisKeys.heatCells(),
       ],
-      [user.id, user.username, x, y, color, Date.now(), user.role],
-    )) as [string, string | number, number?, number?];
+      [
+        user.id,
+        user.username,
+        x,
+        y,
+        color,
+        Date.now(),
+        user.role,
+        this.config.market.startCredits,
+        this.config.market.earnPerMove,
+        HEATMAP_CELL_SIZE,
+      ],
+    )) as [string, string | number, number?, number?, number?];
 
-    const [code, a, version, cooldownMs] = res;
+    const [code, a, version, cooldownMs, balance] = res;
     if (code === 'OK') {
       return {
         ok: true,
         streamId: String(a),
         version: Number(version),
         cooldownMs: Number(cooldownMs ?? 0),
+        ...(Number(balance) >= 0 ? { balance: Number(balance) } : {}),
       };
     }
     const error = LUA_ERRORS[code] ?? 'NOT_READY';

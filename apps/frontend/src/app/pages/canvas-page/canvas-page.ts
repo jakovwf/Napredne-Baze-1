@@ -18,6 +18,7 @@ import { ChatPanel } from '../../chat/chat-panel/chat-panel';
 import { ZoneLayer } from '../../zones/zone-layer/zone-layer';
 import { ZonePanel } from '../../zones/zone-panel/zone-panel';
 import { ZonesStore } from '../../zones/zones.store';
+import { WalletStore } from '../../market/wallet.store';
 import { formatRemaining, remainingMs, zoneAt } from '../../zones/zone-logic';
 import type { Zone } from '@pixelboard/shared';
 
@@ -51,6 +52,7 @@ export class CanvasPage {
   protected readonly socket = inject(SocketService);
   protected readonly cooldown = inject(CooldownStore);
   protected readonly zones = inject(ZonesStore);
+  private readonly wallet = inject(WalletStore);
   private readonly dialog = inject(MatDialog);
   private readonly snack = inject(MatSnackBar);
 
@@ -100,6 +102,8 @@ export class CanvasPage {
     if (res.ok) {
       // trajanje dolazi sa servera (za admina je 0), kraj se računa po satu klijenta
       this.cooldown.startFor(res.cooldownMs);
+      // novo stanje kredita (potez donosi kredit)
+      if (res.balance !== undefined) this.wallet.set(res.balance);
       return;
     }
     if (res.error === 'COOLDOWN' && res.retryInMs) this.cooldown.startFor(res.retryInMs);

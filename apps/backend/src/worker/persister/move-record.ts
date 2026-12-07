@@ -18,6 +18,8 @@ export interface Move {
   hour: number;
   cellX: number;
   cellY: number;
+  /** krediti korisnika posle poteza; nema ih za admina i za stare poruke */
+  balance?: number;
 }
 
 export interface MoveLimits {
@@ -106,5 +108,6 @@ export function parseMove(
     hour: placedAt.getUTCHours(),
     cellX: Math.floor(x / HEATMAP_CELL_SIZE),
     cellY: Math.floor(y / HEATMAP_CELL_SIZE),
+    ...(map.has('bal') ? { balance: intField(map, 'bal') } : {}),
   };
 }

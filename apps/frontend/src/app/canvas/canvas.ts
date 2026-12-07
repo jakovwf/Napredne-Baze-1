@@ -27,7 +27,7 @@ export interface CanvasConfig {
 }
 
 export type PlaceResult =
-  | { ok: true; cooldownMs: number }
+  | { ok: true; cooldownMs: number; balance?: number }
   | {
       ok: false;
       error: PixelPlaceError | 'NETWORK';
@@ -277,7 +277,7 @@ export class CanvasService {
     };
     try {
       const ack = await this.socket.placePixel({ x, y, color });
-      if (ack.ok) return { ok: true, cooldownMs: ack.cooldownMs };
+      if (ack.ok) return { ok: true, cooldownMs: ack.cooldownMs, balance: ack.balance };
       revert();
       return { ok: false, error: ack.error, retryInMs: ack.retryInMs, lockId: ack.lockId };
     } catch {

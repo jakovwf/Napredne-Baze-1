@@ -24,6 +24,11 @@ export const RedisKeys = {
   canvasUpdates: (): string => 'canvas:updates', // pub/sub kanal
   chatGlobal: (): string => 'chat:global',
 
+  // marketplace
+  walletBalances: (): string => 'wallet:balances', // hash: userId → krediti
+  heatCells: (): string => 'heat:cells', // hash: "cx:cy" → broj poteza
+  marketLoaded: (): string => 'market:loaded', // krediti i heat su učitani iz Cassandre
+
   // rate limit
   rlChat: (uid: string): string => `rl:chat:${uid}`,
   rlRegister: (ip: string): string => `rl:register:${ip}`,

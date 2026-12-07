@@ -8,6 +8,7 @@ import {
 import type { CanvasStatus } from '@pixelboard/shared';
 import { randomUUID } from 'node:crypto';
 import { APP_CONFIG, type AppConfig } from '../config/config';
+import { MarketStateService } from '../market/market-state.service';
 import { RedisKeys } from '../redis/keys';
 import { LuaScriptsService } from '../redis/lua-scripts.service';
 import { RedisService } from '../redis/redis.service';
@@ -46,6 +47,7 @@ export class RecoveryService
     private readonly snapshots: SnapshotsService,
     private readonly moves: MovesReaderService,
     private readonly zones: ZoneLocksService,
+    private readonly market: MarketStateService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -77,7 +79,7 @@ export class RecoveryService
 
   /** ako platno nije spremno, preuzima lock i vraća ga; ko ne dobije lock ne radi ništa */
   async ensureReady(): Promise<void> {
-    if (await this.isReady()) return;
+    if ((await this.isReady()) && (await this.market.isLoaded())) return;
 
     const token = randomUUID();
     // lock: samo jedna instanca vraća platno, ističe sam posle 10 min
@@ -92,7 +94,11 @@ export class RecoveryService
 
     try {
       // pod lock-om ponovo proveri: druga instanca je možda upravo završila
-      if (await this.isReady()) return;
+      if (await this.isReady()) {
+        // platno je u redu, fale samo krediti i heat (prvo pokretanje sa marketplace-om)
+        await this.market.ensureLoaded();
+        return;
+      }
       await this.rebuild();
     } finally {
       // oslobađa lock samo ako ga još drži ova instanca
@@ -132,6 +138,8 @@ export class RecoveryService
     // aktivne zone iz Cassandre, pre statusa ready: dok status nije ready place_pixel.lua i
     // lock_zone.lua odbijaju, pa niko ne može da boji u zoni koja još nije vraćena
     const zones = await this.zones.restoreActive();
+    // krediti i heat takođe pre statusa ready: inače bi potez dao nove početne kredite
+    await this.market.ensureLoaded();
     await this.setStatus('ready');
 
     this.recoveries++;

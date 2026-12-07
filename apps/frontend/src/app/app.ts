@@ -8,6 +8,7 @@ import { CooldownStore } from './canvas/cooldown.store';
 import { AuthStore } from './core/auth/auth.store';
 import { OnlineCount } from './core/presence/online-count/online-count';
 import { SocketService } from './core/socket/socket';
+import { WalletStore } from './market/wallet.store';
 
 @Component({
   selector: 'app-root',
@@ -30,8 +31,19 @@ export class App {
   protected readonly socket = inject(SocketService);
   private readonly cooldown = inject(CooldownStore);
   private readonly router = inject(Router);
+  protected readonly wallet = inject(WalletStore);
 
   constructor() {
+    // krediti pripadaju korisniku: pri promeni identiteta se brišu, a prijavljenom se
+    // učitavaju (i ponovo posle oporavka platna)
+    effect(() => {
+      this.auth.user();
+      this.wallet.clear();
+      if (this.auth.status() === 'authenticated' && this.socket.status() === 'ready') {
+        void this.wallet.load();
+      }
+    });
+
     // cooldown pripada korisniku: pri promeni identiteta (prijava, odjava) se briše
     effect(() => {
       this.auth.user();

@@ -1,4 +1,4 @@
--- numberOfKeys: 8
+-- numberOfKeys: 10
 --
 -- place_pixel: provera i upis poteza kao jedna atomična operacija.
 -- redis izvršava skriptu u jednoj niti, bez prekida: nijedna druga komanda (ni sa druge
@@ -9,10 +9,12 @@
 --
 -- KEYS: 1 canvas:main     2 canvas:status   3 cooldown:{uid}   4 zones:active
 --       5 stream:moves    6 canvas:version  7 config:canvas    8 canvas:updates (pub/sub kanal)
+--       9 wallet:balances 10 heat:cells
 -- ARGV: 1 uid  2 username  3 x  4 y  5 color  6 nowMs  7 role
+--       8 startCredits  9 earnPerMove  10 heatCellSize
 --
 -- povratna vrednost:
---   {'OK', streamId, version, cooldownMs}
+--   {'OK', streamId, version, cooldownMs, balance}   balance je -1 za admina (ne zarađuje)
 --   {'ERR_NOT_READY'} | {'ERR_INVALID_COORDS'} | {'ERR_COOLDOWN', preostaloMs}
 --   {'ERR_ZONE_LOCKED', lockId}
 -- boja se proverava u gateway-u, koordinate ovde (dimenzije su u config:canvas)
@@ -63,12 +65,29 @@ if not isAdmin and cooldownMs > 0 then
   appliedCooldown = cooldownMs
 end
 
+-- heat: broj poteza po ćeliji, od njega će zavisiti cena piksela
+local cellSize = tonumber(ARGV[10])
+redis.call('HINCRBY', KEYS[10],
+  math.floor(x / cellSize) .. ':' .. math.floor(y / cellSize), 1)
+
 -- nova verzija platna
 local version = redis.call('INCR', KEYS[6])
+local move = {'uid', ARGV[1], 'u', ARGV[2], 'x', ARGV[3], 'y', ARGV[4], 'c', ARGV[5]}
+
+-- krediti: HSETNX daje početne kredite samo prvi put, pa potez dodaje zaradu.
+-- admin ne zarađuje, jer nema cooldown
+local balance = -1
+if not isAdmin then
+  redis.call('HSETNX', KEYS[9], ARGV[1], ARGV[8])
+  balance = redis.call('HINCRBY', KEYS[9], ARGV[1], ARGV[9])
+  -- stanje posle poteza ide uz potez, da ga worker upiše u cassandru
+  move[#move + 1] = 'bal'
+  move[#move + 1] = tostring(balance)
+end
+
 -- red poteza za worker koji ih upisuje u cassandru
-local streamId = redis.call('XADD', KEYS[5], '*',
-  'uid', ARGV[1], 'u', ARGV[2], 'x', ARGV[3], 'y', ARGV[4], 'c', ARGV[5])
+local streamId = redis.call('XADD', KEYS[5], '*', unpack(move))
 
 -- obaveštenje svim api instancama
 redis.call('PUBLISH', KEYS[8], version .. ',' .. ARGV[3] .. ',' .. ARGV[4] .. ',' .. ARGV[5])
-return {'OK', streamId, version, appliedCooldown}
+return {'OK', streamId, version, appliedCooldown, balance}

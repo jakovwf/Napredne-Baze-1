@@ -150,7 +150,9 @@ export class CanvasGateway
     }
 
     const res = await this.canvas.placePixel(user, p.x, p.y, p.color);
-    if (res.ok) return { ok: true, cooldownMs: res.cooldownMs };
+    if (res.ok) {
+      return { ok: true, cooldownMs: res.cooldownMs, balance: res.balance };
+    }
     return {
       ok: false,
       error: res.error,

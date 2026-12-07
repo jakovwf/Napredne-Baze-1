@@ -108,6 +108,16 @@ CREATE TABLE IF NOT EXISTS zone_locks_active (
   PRIMARY KEY ((scope), zone_id)
 );
 
+-- q10: stanje kredita svih korisnika, za obnovu Redisa posle pada (jedna particija).
+-- red se upisuje USING TIMESTAMP iz vremena događaja, pa ponovljena ili zakasnela isporuka
+-- iz streama ne može da pregazi novije stanje
+CREATE TABLE IF NOT EXISTS wallets (
+  scope   text,               -- 'main'
+  user_id uuid,
+  balance int,
+  PRIMARY KEY ((scope), user_id)
+);
+
 -- q9: snapshot-ovi platna (oporavak i početna tačka replay-a)
 -- najnoviji pre trenutka t: where scope = 'main' and taken_at <= ? limit 1
 CREATE TABLE IF NOT EXISTS canvas_snapshots (

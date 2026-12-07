@@ -29,6 +29,9 @@
     </span>
 
     @if (auth.status() === 'authenticated') {
+      @if (wallet.balance() !== null) {
+        <span class="credits" title="Tvoji krediti">{{ wallet.balance() }} kr</span>
+      }
       <button mat-button type="button" [matMenuTriggerFor]="userMenu" class="user-btn">
         {{ auth.user()?.username }}
       </button>

@@ -26,7 +26,8 @@ export type PixelPlaceError =
   | "ZONE_LOCKED";
 
 export type PixelPlaceAck =
-  | { ok: true; cooldownMs: number }
+  /** balance: krediti posle poteza (nema ih za admina) */
+  | { ok: true; cooldownMs: number; balance?: number }
   | {
       ok: false;
       error: PixelPlaceError;

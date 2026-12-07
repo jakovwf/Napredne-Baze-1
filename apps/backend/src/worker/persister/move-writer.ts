@@ -36,6 +36,27 @@ export function factStatements(moves: Move[]): Statement[] {
 }
 
 /**
+ * stanje kredita: za svakog korisnika samo poslednje iz batch-a. vreme upisa (USING TIMESTAMP,
+ * mikrosekunde) je vreme poteza, pa Cassandra zadržava najnovije stanje i kad starija poruka
+ * stigne kasnije (XAUTOCLAIM). zato je upis idempotentan.
+ */
+export function walletStatements(moves: Move[]): Statement[] {
+  const micros = (m: Move) =>
+    m.placedAt.getTime() * 1000 + Math.min(m.seq, 999);
+  const last = new Map<string, Move>();
+  for (const m of moves) {
+    if (m.balance === undefined) continue;
+    const cur = last.get(m.uid);
+    if (!cur || micros(m) > micros(cur)) last.set(m.uid, m);
+  }
+  return [...last.values()].map((m) => ({
+    query:
+      'INSERT INTO wallets (scope, user_id, balance) VALUES (?, ?, ?) USING TIMESTAMP ?',
+    params: ['main', m.uid, m.balance, types.Long.fromNumber(micros(m))],
+  }));
+}
+
+/**
  * brojači (counter tabele): `counter = counter + n` nije idempotentno, ponovni pokušaj
  * uvećava dvaput. zato je statistika aproksimacija, a istina su činjenice iznad.
  * pre upisa se agregira u memoriji: jedan upis po ključu umesto po potezu.
@@ -80,7 +101,11 @@ export class MoveWriter {
 
   /** baca grešku ako bilo koji upis padne; pozivalac tada ne sme da potvrdi poruke */
   async writeFacts(moves: Move[]): Promise<void> {
-    const failed = await executeAll(this.db.client, factStatements(moves));
+    // stanje kredita je idempotentno kao i činjenice, pa ide uz njih
+    const failed = await executeAll(this.db.client, [
+      ...factStatements(moves),
+      ...walletStatements(moves),
+    ]);
     if (failed.length > 0) throw failed[0].error;
   }
 

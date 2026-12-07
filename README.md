@@ -127,6 +127,74 @@ Redosled prati prijavu tema. Putanje su relativne u odnosu na `apps/backend/src/
 
 Šema svih tabela je u `infra/cassandra/schema.cql`.
 
+## Marketplace piksela (faza 1 urađena, ostalo je plan)
+
+Korisnik virtuelnim kreditima (bez pravog novca) **privremeno** kupuje piksele, od sistema ili od drugog korisnika. Cena kod sistema zavisi od heatmape: što se u nekom delu platna više bojilo, to je skuplji.
+
+### Pravila
+
+**Krediti**
+
+- Svaki korisnik počinje sa 500 kredita.
+- Svaki uspešan potez donosi 1 kredit. Admin ne zarađuje, jer nema cooldown.
+
+**Kupovina od sistema**
+
+- Cena piksela je `10 + floor(sqrt(potezi))`, gde su `potezi` broj poteza u njegovoj heatmap ćeliji 10×10. Primeri: 0 poteza → 10, 100 → 20, 2500 → 60, 10000 → 110.
+- Odjednom se kupuje jedan piksel ili pravougaonik do 100 piksela, sve ili ništa.
+- Klijent uz kupovinu šalje najvišu cenu koju prihvata. Ako je cena u međuvremenu porasla preko nje, kupovina se odbija.
+- Jedan korisnik može istovremeno da poseduje najviše 500 piksela.
+
+**Vlasništvo**
+
+- Traje 24 h (podesivo, za demo kraće). Po isteku piksel je ponovo slobodan, a boja ostaje.
+- Dok traje, samo vlasnik (i admin) može da boji piksel. Cooldown važi i za vlasnika.
+- Kupljen piksel ima prednost nad zonom: vlasnik ga boji i kad je u tuđoj zoni, a vlasnik zone ne može da ga prefarba.
+
+**Prodaja između korisnika**
+
+- Vlasnik postavlja oglas za jedan ili više svojih piksela i sam bira cenu po pikselu (1–10000). Može i da ga povuče.
+- Kupac plaća prodavcu, bez provizije.
+- Kupac dobija **preostalo** vreme vlasništva; prodaja ga ne produžava.
+- Oglas nestaje kad vlasništvo istekne. Sopstveni oglas se ne može kupiti.
+
+### Redis
+
+| Stavka | Kako |
+|---|---|
+| Stanje kredita | Hash `wallet:balances` (korisnik → krediti) |
+| Heat po ćeliji | Hash `heat:cells`, `HINCRBY` u `place_pixel.lua` |
+| Vlasnici piksela | Hash `pixels:owners` sa istekom po polju (`HPEXPIREAT`, Redis 7.4) |
+| Oglasi | ZSET `market:listings` (score = cena, član = piksel); prodavac je trenutni vlasnik |
+| Kupovina | Lua skripta: cena, stanje, ograničenja, prenos kredita i vlasništva u jednom koraku |
+| Red ka Cassandri | Postojeći `stream:events` i `stream:moves` |
+
+Atomičnost sprečava da dva korisnika kupe isti piksel ili da neko potroši više nego što ima. Pri kupovini od sistema briše se eventualni zaostali oglas za taj piksel.
+
+### Cassandra
+
+| Tabela | Ključ | Za šta |
+|---|---|---|
+| `credit_ledger_by_user` | `((user_id), created_at, tx_id)`, najnovije prvo | istorija kupovina i prodaja korisnika |
+| `wallets` | `((scope), user_id)` | stanje kredita, za oporavak |
+| `pixel_ownership_active` | `((scope), x, y)`, `USING TTL` | aktivna vlasništva i oglasi, za oporavak |
+
+Posle gubitka Redisa vraćaju se krediti, vlasništva, oglasi i heat (iz `heatmap_total`) pre nego što platno ponovo primi poteze.
+
+### Faze
+
+1. **Urađeno.** Krediti i heat u Redisu, prikaz stanja korisniku (`GET /api/wallet`, toolbar). Upis stanja u `wallets`, a oporavak i prvo učitavanje radi `market/market-state.service.ts` (oznaka `market:loaded`). Podešava se sa `MARKET_START_CREDITS` (500) i `MARKET_EARN_PER_MOVE` (1).
+2. Kupovina od sistema: Lua skripta, istek, zaštita pri bojenju, upis u Cassandru, oporavak.
+3. Prikaz na platnu: izbor piksela, cena, kupljeni pikseli.
+4. Prodaja između korisnika i stranica tržišta.
+5. Testovi i dopuna `docs/DEMO.md`.
+
+### Poznata ograničenja
+
+- Heat se samo uvećava, pa cene kod sistema nikad ne padaju. Kasnije se može računati samo aktivnost iz poslednjih 24 h.
+- Cena može namerno da se napumpa bojenjem; cooldown to samo usporava.
+- Brojači u Cassandri su približni, pa posle oporavka cene mogu malo da odstupe.
+
 ## Struktura repoa
 
 ```
