@@ -1,0 +1,38 @@
+:host {
+  display: block;
+}
+
+.chart {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.grid {
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 1;
+}
+
+.axis {
+  fill: rgba(255, 255, 255, 0.6);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar {
+  fill: #5c9ded;
+}
+
+.bar.active {
+  fill: #9cc4f5;
+}
+
+.hit {
+  fill: transparent;
+}
+
+.readout {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}

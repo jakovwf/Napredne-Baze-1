@@ -1,0 +1,57 @@
+<section class="page">
+  <header class="head">
+    <h1>Statistika</h1>
+    <a mat-button routerLink="/">Nazad na platno</a>
+  </header>
+
+  @if (store.error()) {
+    <p class="error" role="alert">
+      {{ store.error() }}
+      <button mat-button type="button" (click)="store.loadAll()">Ponovo</button>
+    </p>
+  }
+
+  <article class="card">
+    <h2>Heatmap aktivnosti (ukupno)</h2>
+    @if (store.heatmap(); as h) {
+      <app-heatmap-view [heatmap]="h" />
+    } @else {
+      <p class="muted">Učitavanje…</p>
+    }
+  </article>
+
+  <article class="card">
+    <div class="card-head">
+      <h2>Potezi po satu</h2>
+      <mat-button-toggle-group
+        aria-label="Opseg"
+        hideSingleSelectionIndicator
+        [value]="store.activityHours()"
+        (change)="setHours($event.value)"
+      >
+        <mat-button-toggle [value]="24">24 h</mat-button-toggle>
+        <mat-button-toggle [value]="168">7 dana</mat-button-toggle>
+      </mat-button-toggle-group>
+    </div>
+    @if (store.activity(); as a) {
+      <app-activity-chart [data]="a" />
+    } @else {
+      <p class="muted">Učitavanje…</p>
+    }
+  </article>
+
+  <article class="card">
+    <div class="card-head">
+      <h2>Potrošnja boja</h2>
+      <label class="day">
+        Dan (UTC)
+        <input type="date" [value]="store.day()" [max]="today" (change)="onDay($event)" />
+      </label>
+    </div>
+    @if (store.colors(); as c) {
+      <app-color-usage [data]="c" />
+    } @else {
+      <p class="muted">Učitavanje…</p>
+    }
+  </article>
+</section>

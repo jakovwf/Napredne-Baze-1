@@ -82,3 +82,15 @@
     font-size: 18px;
   }
 }
+
+/* linkovi u toolbar-u: na uskom ekranu sažeti, bez preloma reda */
+.nav-link {
+  flex-shrink: 0;
+}
+
+@media (max-width: 560px) {
+  .nav-link {
+    min-width: 0;
+    padding: 0 6px;
+  }
+}

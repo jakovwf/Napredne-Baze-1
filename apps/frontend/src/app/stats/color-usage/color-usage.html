@@ -1,0 +1,17 @@
+@let r = rows();
+@if (r.total === 0) {
+  <p class="empty">Tog dana nije bilo poteza.</p>
+}
+<ul class="list" aria-label="Potrošnja boja">
+  @for (item of r.items; track item.color) {
+    <li class="row" [attr.title]="item.hex + ': ' + item.uses + ' poteza'">
+      <span class="swatch" [style.background]="item.hex"></span>
+      <span class="track">
+        @if (item.uses > 0) {
+          <span class="bar" [style.width.%]="item.pct" [style.background]="item.hex"></span>
+        }
+      </span>
+      <span class="value">{{ item.uses }}</span>
+    </li>
+  }
+</ul>

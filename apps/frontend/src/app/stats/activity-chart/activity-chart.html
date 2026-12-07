@@ -1,0 +1,58 @@
+@let c = chart();
+<svg
+  class="chart"
+  [attr.viewBox]="'0 0 ' + viewW + ' ' + viewH"
+  role="img"
+  [attr.aria-label]="'Potezi po satu, ukupno ' + c.total"
+  (mouseleave)="hovered.set(null)"
+>
+  @for (g of c.grid; track g.y) {
+    <line
+      class="grid"
+      [attr.x1]="pad.left"
+      [attr.x2]="viewW - pad.right"
+      [attr.y1]="g.y"
+      [attr.y2]="g.y"
+    />
+    <text class="axis" [attr.x]="pad.left - 6" [attr.y]="g.y + 4" text-anchor="end">
+      {{ g.value }}
+    </text>
+  }
+
+  @for (b of c.bars; track b.hour; let i = $index) {
+    @if (b.height > 0) {
+      <rect
+        class="bar"
+        [class.active]="hovered() === i"
+        [attr.x]="b.x"
+        [attr.y]="b.y"
+        [attr.width]="c.barW"
+        [attr.height]="b.height"
+        [attr.rx]="c.barW >= 8 ? 4 : 1"
+      />
+    }
+    @if (b.label) {
+      <text class="axis" [attr.x]="b.slotX + c.slot / 2" [attr.y]="viewH - 8" text-anchor="middle">
+        {{ b.hour | date: (c.bars.length > 48 ? 'dd.MM.' : 'HH:mm') }}
+      </text>
+    }
+    <!-- veća meta za hover od samog stubića -->
+    <rect
+      class="hit"
+      [attr.x]="b.slotX"
+      [attr.y]="pad.top"
+      [attr.width]="c.slot"
+      [attr.height]="c.plotH"
+      (mouseenter)="hovered.set(i)"
+    />
+  }
+</svg>
+
+<p class="readout" aria-live="polite">
+  @if (hoveredBar(); as b) {
+    {{ b.hour | date: 'dd.MM. HH:00' }}–{{ b.hour + 3600000 | date: 'HH:00' }}:
+    <strong>{{ b.moves }}</strong> poteza
+  } @else {
+    Ukupno {{ c.total }} poteza. Pređi mišem preko stubića za tačan broj.
+  }
+</p>

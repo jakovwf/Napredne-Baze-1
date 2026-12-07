@@ -1,0 +1,25 @@
+<canvas
+  #canvas
+  class="map"
+  role="img"
+  [attr.aria-label]="'Heatmap aktivnosti, najviše ' + heatmap().max + ' poteza u ćeliji'"
+  (mousemove)="onMove($event)"
+  (mouseleave)="hovered.set(null)"
+></canvas>
+
+<div class="legend">
+  <span class="num">0</span>
+  <span class="bar" [style.background]="gradient"></span>
+  <span class="num">{{ heatmap().max }}</span>
+  <span class="unit">poteza po ćeliji {{ heatmap().cellSize }}×{{ heatmap().cellSize }}</span>
+</div>
+
+<p class="readout" aria-live="polite">
+  @if (hovered(); as c) {
+    Ćelija ({{ c.x }}–{{ c.x + heatmap().cellSize - 1 }}, {{ c.y }}–{{
+      c.y + heatmap().cellSize - 1
+    }}): <strong>{{ c.moves }}</strong> poteza
+  } @else {
+    Pređi mišem preko mape za broj poteza u ćeliji.
+  }
+</p>
