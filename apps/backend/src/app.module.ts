@@ -9,6 +9,8 @@ import { HistoryModule } from './history/history.module';
 import { PresenceModule } from './presence/presence.module';
 import { ChatModule } from './chat/chat.module';
 import { ZonesModule } from './zones/zones.module';
+import { ReplayModule } from './replay/replay.module';
+import { StatsModule } from './stats/stats.module';
 
 /** modul za APP_ROLE=api */
 @Module({
@@ -23,6 +25,8 @@ import { ZonesModule } from './zones/zones.module';
     PresenceModule,
     ChatModule,
     ZonesModule,
+    ReplayModule,
+    StatsModule,
   ],
 })
 export class AppModule {}
