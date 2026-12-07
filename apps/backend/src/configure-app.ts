@@ -7,10 +7,12 @@ import { APP_CONFIG, type AppConfig } from './config/config';
 export function configureApp(app: INestApplication): void {
   app.setGlobalPrefix('api');
   app.use(cookieParser());
-  // iza nginx-a: jedan proxy hop, pa je req.ip pravi ip klijenta
-  (app as NestExpressApplication).set('trust proxy', 1);
+  const { allowedOrigins, trustProxy } = app.get<AppConfig>(APP_CONFIG);
+  // TRUST_PROXY = broj proxy-ja ispred api-ja (nginx = 1, Cloudflare Tunnel + nginx = 2).
+  // req.ip je adresa n-te stavke X-Forwarded-For zdesna, pa ono što klijent sam upiše levo
+  // od toga nema uticaja; 0 = zaglavlje se ignoriše, req.ip je adresa TCP konekcije
+  (app as NestExpressApplication).set('trust proxy', trustProxy);
   // CORS samo za izričito navedene origin-e (frontend na drugom domenu); inače isti origin
-  const { allowedOrigins } = app.get<AppConfig>(APP_CONFIG);
   if (allowedOrigins.length > 0) {
     app.enableCors({ origin: allowedOrigins, credentials: true });
   }

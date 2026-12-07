@@ -5,6 +5,11 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AppModule } from '../../src/app.module';
 import { CassandraService } from '../../src/cassandra/cassandra.service';
+import {
+  APP_CONFIG,
+  type AppConfig,
+  loadConfig,
+} from '../../src/config/config';
 import { configureApp } from '../../src/configure-app';
 import { RedisService } from '../../src/redis/redis.service';
 
@@ -101,6 +106,59 @@ describe('auth (integration)', () => {
     // korisnik nije napravljen, a druga adresa može da se registruje
     await register(name).set('X-Forwarded-For', '203.0.113.8').expect(201);
     await redis.client.del(`rl:register:${ip}`, 'rl:register:203.0.113.8');
+  });
+
+  describe('IP klijenta iza proxy-ja (TRUST_PROXY)', () => {
+    const counter = async (ip: string) => redis.client.get(`rl:register:${ip}`);
+    const ips = [
+      '198.51.100.21',
+      '198.51.100.22',
+      '198.51.100.23',
+      '198.51.100.24',
+    ];
+    afterEach(() => redis.client.del(...ips.map((ip) => `rl:register:${ip}`)));
+
+    it('TRUST_PROXY=1: različite X-Forwarded-For adrese imaju odvojene brojače', async () => {
+      expect(loadConfig({ ...process.env }).trustProxy).toBe(1); // podrazumevano
+      await register(uniqueName()).set('X-Forwarded-For', ips[0]).expect(201);
+      await register(uniqueName()).set('X-Forwarded-For', ips[0]).expect(201);
+      await register(uniqueName()).set('X-Forwarded-For', ips[1]).expect(201);
+      expect(await counter(ips[0])).toBe('2');
+      expect(await counter(ips[1])).toBe('1');
+    });
+
+    it('TRUST_PROXY=1: adresa koju klijent sam upiše levo u lancu ne zaobilazi limit', async () => {
+      // nginx dodaje adresu koju vidi na kraj lanca; računa se samo ta (prva zdesna)
+      const limit = Number(process.env.REGISTER_RATE_LIMIT);
+      await redis.client.set(`rl:register:${ips[2]}`, limit, 'PX', 60_000);
+      await register(uniqueName())
+        .set('X-Forwarded-For', `${ips[3]}, ${ips[2]}`)
+        .expect(429);
+      expect(await counter(ips[3])).toBeNull();
+    });
+
+    it('TRUST_PROXY=0 (bez proxy-ja): X-Forwarded-For se ignoriše, broji se adresa konekcije', async () => {
+      const config = app.get<AppConfig>(APP_CONFIG);
+      const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+        .overrideProvider(APP_CONFIG)
+        .useValue({ ...config, trustProxy: 0 })
+        .compile();
+      const direct = moduleRef.createNestApplication();
+      configureApp(direct);
+      await direct.init();
+      try {
+        await request(direct.getHttpServer() as App)
+          .post('/api/auth/register')
+          .set('X-Forwarded-For', ips[0])
+          .send({ username: uniqueName(), password: 'password-123' })
+          .expect(201);
+        expect(await counter(ips[0])).toBeNull();
+        const keys = await redis.client.keys('rl:register:*127.0.0.1');
+        expect(keys.length).toBeGreaterThan(0); // brojač je za loopback adresu testa
+      } finally {
+        await direct.close();
+      }
+    });
   });
 
   it('10 istovremenih registracija istog imena: tačno jedan 201, devet 409', async () => {

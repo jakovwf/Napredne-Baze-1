@@ -42,12 +42,25 @@ Najvažnije promenljive u `.env` (ostale su opisane u `.env.example`):
 | `FRONTEND_PORT` | `8080` | Port na hostu na kom sluša nginx. |
 | `COOKIE_SECURE` | `false` | `true` iza HTTPS-a (Cloudflare/Tailscale tunel ili reverse proxy). Preko običnog HTTP-a prijava sa `true` ne radi. |
 | `ALLOWED_ORIGINS` | prazno | Dozvoljeni origin-i, odvojeni zarezom (npr. `https://board.example.com`). Prazno znači bez provere, što je dovoljno kad sve ide preko istog nginx-a. Ako je zadato, socket sa drugog origin-a se odbija. |
+| `TRUST_PROXY` | `1` | Broj proxy-ja ispred api-ja čiji se `X-Forwarded-For` uzima za IP klijenta: `1` je samo nginx, `2` je tunel ispred nginx-a, `0` je bez proxy-ja. Vidi „IP klijenta iza proxy-ja“. |
 | `CANVAS_WIDTH`, `CANVAS_HEIGHT` | `300`, `300` | Zadaju se pre prvog pokretanja; kasnija promena traži reset baza. |
 | `COOLDOWN_MS` | `5000` | Pauza između dva poteza istog korisnika. |
 | `REGISTER_RATE_LIMIT` | `5` | Registracija po IP adresi na sat. |
 | `ZONE_MAX_AREA`, `ZONE_MAX_PER_USER`, `ZONE_MAX_ACTIVE` | `2500`, `1`, `20` | Ograničenja zona. |
 | `SNAPSHOT_KEEP` | `12` | Koliko poslednjih snapshot-ova se čuva (uz snapshot #0, početak replay-a). |
 | `CASSANDRA_MAX_HEAP_SIZE`, `CASSANDRA_HEAP_NEWSIZE` | `1G`, `256M` | Heap Cassandre; postavljaju se zajedno. |
+
+### IP klijenta iza proxy-ja
+
+Limit registracije (`REGISTER_RATE_LIMIT`) broji po IP adresi iz `req.ip`. nginx na `/api` i `/socket.io` dodaje adresu koju vidi na kraj zaglavlja `X-Forwarded-For` (`$proxy_add_x_forwarded_for`), pa lanac prethodnog proxy-ja ostaje sačuvan. Express sa `trust proxy = TRUST_PROXY` uzima `TRUST_PROXY`-tu adresu zdesna. Ono što klijent sam upiše levo od toga ne utiče na limit.
+
+| Postavka | `TRUST_PROXY` | Šta je `req.ip` |
+|---|---|---|
+| `docker compose` (browser → nginx → api) | `1` | adresa koju vidi nginx. Na Linux-u je to adresa klijenta; na Docker Desktop-u (Windows/Mac) je gateway Docker mreže, jer objavljen port ide kroz Docker proxy. |
+| Cloudflare Tunnel (ili drugi proxy) → nginx → api | `2` | adresa klijenta koju je dodao tunel. Port nginx-a tada mora biti dostupan samo tunelu, npr. `FRONTEND_PORT=127.0.0.1:8080`; inače bi neko ko pristupa nginx-u direktno mogao da podmetne adresu. |
+| Razvoj bez nginx-a (`npm run start:api`) | `0` (u `.env.local.example`) | adresa TCP konekcije; `X-Forwarded-For` se ignoriše, pa se limit ne može zaobići lažnim zaglavljem |
+
+Port 3000 api-ja nije objavljen van Docker mreže, pa u `docker compose` režimu do api-ja stiže samo nginx.
 
 ## Razvoj
 

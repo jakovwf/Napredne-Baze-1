@@ -39,6 +39,8 @@ export interface AppConfig {
   /** pokušaja registracije po IP adresi na sat */
   registerRateLimit: number;
   cookieSecure: boolean;
+  /** broj proxy-ja ispred api-ja kojima se veruje X-Forwarded-For (0 = nijednom) */
+  trustProxy: number;
   /** dozvoljeni Origin-i (npr. https://board.example.com); prazno = bez provere */
   allowedOrigins: string[];
   admin: { username: string; password: string };
@@ -144,6 +146,7 @@ export function loadConfig(env: Env): AppConfig {
     },
     registerRateLimit: int('REGISTER_RATE_LIMIT', 5, 1),
     cookieSecure: bool('COOKIE_SECURE', false),
+    trustProxy: int('TRUST_PROXY', 1, 0),
     allowedOrigins: (env.ALLOWED_ORIGINS ?? '')
       .split(',')
       .map((o) => o.trim().replace(/\/$/, ''))

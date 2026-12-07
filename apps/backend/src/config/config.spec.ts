@@ -34,6 +34,15 @@ describe('konfiguracija', () => {
     ).toEqual(['https://a.example.com', 'https://b.example.com']);
   });
 
+  it('TRUST_PROXY: podrazumevano 1, 0 je dozvoljeno, negativno nije', () => {
+    expect(loadConfig(base).trustProxy).toBe(1);
+    expect(loadConfig({ ...base, TRUST_PROXY: '0' }).trustProxy).toBe(0);
+    expect(loadConfig({ ...base, TRUST_PROXY: '2' }).trustProxy).toBe(2);
+    expect(() => loadConfig({ ...base, TRUST_PROXY: '-1' })).toThrow(
+      /TRUST_PROXY/,
+    );
+  });
+
   it('isOriginAllowed: prazna lista i zahtev bez Origin-a prolaze, ostalo mora biti na listi', () => {
     expect(isOriginAllowed('https://zlo.example', [])).toBe(true);
     expect(isOriginAllowed(undefined, ['https://a.example.com'])).toBe(true);
