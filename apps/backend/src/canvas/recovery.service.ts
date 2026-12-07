@@ -12,8 +12,8 @@ import { RedisKeys } from '../redis/keys';
 import { LuaScriptsService } from '../redis/lua-scripts.service';
 import { RedisService } from '../redis/redis.service';
 import {
-  MovesCursor,
   MovesReaderService,
+  cursorAfterSnapshot,
 } from '../snapshot/moves-reader.service';
 import { SnapshotMeta, SnapshotsService } from '../snapshot/snapshots.service';
 import { ZoneLocksService } from '../zone-locks/zone-locks.service';
@@ -21,7 +21,6 @@ import { CanvasGateway } from './canvas.gateway';
 
 const LOCK_PX = 600_000; // 10 min, dovoljno da oporavak stane; bez obnavljanja
 const CHECK_EVERY_MS = 5_000;
-const HOUR_MS = 3_600_000;
 
 /**
  * inicijalizacija i oporavak platna i aktivnih zona. kad `canvas:main` ne postoji ili status nije `ready`
@@ -189,16 +188,11 @@ export class RecoveryService
     };
   }
 
-  /**
-   * replay poteza posle snapshot-a. ID poruke je (ms, seq), a moves_by_time je klasterovan po
-   * (placed_at, seq), pa je "posle snapshot-a" tačno (placed_at, seq) > (ms, seq): nijedan
-   * potez nije izgubljen ni primenjen dvaput, ni kad više poteza ima isti ms.
-   * za '0-0' (snapshot #0) kreće se od početka bucket-a u kom je taken_at.
-   */
+  /** replay poteza posle snapshot-a (vidi cursorAfterSnapshot) */
   private async replay(data: Buffer, meta: SnapshotMeta): Promise<number> {
     const { width, height } = this.config.canvas;
     let applied = 0;
-    for await (const page of this.moves.read(this.cursorFor(meta))) {
+    for await (const page of this.moves.read(cursorAfterSnapshot(meta))) {
       for (const m of page) {
         if (m.x < 0 || m.y < 0 || m.x >= width || m.y >= height) continue;
         data[m.y * width + m.x] = m.color;
@@ -206,15 +200,6 @@ export class RecoveryService
       }
     }
     return applied;
-  }
-
-  private cursorFor(meta: SnapshotMeta): MovesCursor {
-    const m = /^(\d+)-(\d+)$/.exec(meta.lastStreamId);
-    if (!m || meta.lastStreamId === '0-0') {
-      const hourStart = Math.floor(meta.takenAt.getTime() / HOUR_MS) * HOUR_MS;
-      return { placedAt: new Date(hourStart), seq: -1 };
-    }
-    return { placedAt: new Date(Number(m[1])), seq: Number(m[2]) };
   }
 
   private async setStatus(status: CanvasStatus): Promise<void> {

@@ -73,6 +73,17 @@ export class SnapshotsService {
     return (await this.list(1))[0] ?? null;
   }
 
+  /** najstariji sačuvan snapshot (obrnut clustering poredak u jednoj particiji) */
+  async oldest(): Promise<SnapshotMeta | null> {
+    const res = await this.db.execute(
+      `SELECT taken_at, snapshot_id, canvas_version, last_stream_id, width, height
+         FROM canvas_snapshots WHERE scope = ? ORDER BY taken_at ASC LIMIT 1`,
+      [SCOPE],
+    );
+    const row = res.first();
+    return row ? toMeta(row) : null;
+  }
+
   /** najnoviji snapshot napravljen pre ili u trenutku `at` */
   async latestBefore(at: Date): Promise<SnapshotMeta | null> {
     // clustering je taken_at DESC, pa je prvi red sa taken_at <= at najnoviji
