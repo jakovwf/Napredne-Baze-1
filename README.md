@@ -1,106 +1,136 @@
 # PixelBoard
 
-Globalno piksel platno u realnom vremenu (Angular + NestJS + Socket.IO + Redis + Cassandra). Registrovani korisnici boje zajedničko platno, uz cooldown između poteza. Redis drži trenutno stanje platna (atomična Lua skripta, TTL-ovi, Pub/Sub), a Cassandra trajnu istoriju poteza i snapshot-ove, pa se platno vraća i posle pada Redisa.
+Globalno piksel platno u realnom vremenu, u stilu r/place: registrovani korisnici boje zajedničko platno uz cooldown između poteza, mogu da zaključaju zonu na nekoliko minuta i da pišu u chat uživo. Svaki potez ostaje zapisan, pa se vidi istorija svakog piksela, crtež može da se odigra kroz vreme (replay), a statistika pokazuje heatmap, aktivnost po satu i potrošnju boja. Redis je izvor istine za sadašnjost (atomične Lua skripte, TTL, Pub/Sub, Streams), a Cassandra za prošlost (istorija, brojači, snapshot-ovi), pa se platno vraća i posle gubitka Redisa.
 
-Projekat iz predmeta Napredne baze podataka (Elfak).
+Projekat iz predmeta Napredne baze podataka (Elfak), teme I (Cassandra) i II (Redis). Stack: Angular, NestJS, Socket.IO, Redis, Cassandra, Docker Compose.
 
-## Pokretanje
-
-Preduslov: Docker sa Docker Compose.
-
-```bash
-cp .env.example .env
-docker compose up --build
+```
+  browser ──HTTP / WebSocket──► nginx (frontend, :FRONTEND_PORT)
+                                  │  /api/*, /socket.io/*
+                                  ▼
+                           api (NestJS + Socket.IO) ◄──► Redis
+                                  │ čitanje istorije,      ▲  platno, cooldown, zone, sesije,
+                                  │ replay, statistike     │  online, chat, Pub/Sub, Streams
+                                  ▼                        │
+                              Cassandra ◄──── worker ──────┘
+                                           (Redis Streams → Cassandra,
+                                            snapshot-ovi, istek zona)
 ```
 
-Aplikacija je na `http://localhost:8080`. Cassandra se diže sporo (oko minut), pa `api` i `worker` čekaju da bude spremna.
+- `frontend`: Angular aplikacija iza nginx-a, koji prosleđuje `/api` i `/socket.io` ka `api`. Jedini servis sa portom na hostu.
+- `api`: REST i Socket.IO (`APP_ROLE=api`). Potez se upisuje atomično u Redis, a promene idu svim klijentima preko Pub/Sub-a i Socket.IO Redis adaptera.
+- `worker`: isti kod sa `APP_ROLE=worker`. Prebacuje Redis Stream-ove u Cassandru, pravi snapshot-ove platna i oslobađa istekle zone.
+- `cassandra-init`: jednokratno primenjuje `infra/cassandra/schema.cql`, pa izlazi.
 
-## Arhitektura
+## Brzo pokretanje (produkcija)
 
-- `frontend`: Angular aplikacija iza nginx-a, koji prosleđuje `/api` i `/socket.io` ka `api`.
-- `api`: NestJS REST i Socket.IO; potez se atomski upisuje u Redis.
-- `worker`: NestJS proces (isti kod, `APP_ROLE=worker`); prebacuje poteze iz Redis Stream-a u Cassandru i pravi snapshot-ove platna.
-- `redis`: trenutno stanje platna, sesije, cooldown i stream poteza (AOF `everysec`).
-- `cassandra`: korisnici, istorija poteza, statistika i snapshot-ovi.
-- `cassandra-init`: jednokratno primenjuje `infra/cassandra/schema.cql` kad je Cassandra spremna.
+Preduslov je Docker sa Docker Compose (npr. čista Linux VM sa ~4 GB RAM-a). Potreban je samo `.env`:
 
-Zajednički tipovi i paleta su u `packages/shared`.
+```bash
+cp .env.example .env      # obavezno promeni ADMIN_PASSWORD
+docker compose up -d --build
+```
+
+Aplikacija je na `http://<host>:8080`. Cassandra se diže oko minut, a `api` i `worker` je čekaju. Redis i Cassandra nemaju portove van Docker mreže, a svi servisi imaju `restart: unless-stopped`. Sa `NODE_ENV=production` backend odbija da se pokrene dok je `ADMIN_PASSWORD=change-me`.
+
+Najvažnije promenljive u `.env` (ostale su opisane u `.env.example`):
+
+| Ime | Podrazumevano | Opis |
+|---|---|---|
+| `NODE_ENV` | `production` | U produkciji se pri startu odbija `ADMIN_PASSWORD=change-me`. |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | `admin`, `change-me` | Prvi admin, upisuje se pri startu api-ja. Lozinku obavezno promeni. |
+| `FRONTEND_PORT` | `8080` | Port na hostu na kom sluša nginx. |
+| `COOKIE_SECURE` | `false` | `true` iza HTTPS-a (Cloudflare/Tailscale tunel ili reverse proxy). Preko običnog HTTP-a prijava sa `true` ne radi. |
+| `ALLOWED_ORIGINS` | prazno | Dozvoljeni origin-i, odvojeni zarezom (npr. `https://board.example.com`). Prazno znači bez provere, što je dovoljno kad sve ide preko istog nginx-a. Ako je zadato, socket sa drugog origin-a se odbija. |
+| `CANVAS_WIDTH`, `CANVAS_HEIGHT` | `300`, `300` | Zadaju se pre prvog pokretanja; kasnija promena traži reset baza. |
+| `COOLDOWN_MS` | `5000` | Pauza između dva poteza istog korisnika. |
+| `REGISTER_RATE_LIMIT` | `5` | Registracija po IP adresi na sat. |
+| `ZONE_MAX_AREA`, `ZONE_MAX_PER_USER`, `ZONE_MAX_ACTIVE` | `2500`, `1`, `20` | Ograničenja zona. |
+| `SNAPSHOT_KEEP` | `12` | Koliko poslednjih snapshot-ova se čuva (uz snapshot #0, početak replay-a). |
+| `CASSANDRA_MAX_HEAP_SIZE`, `CASSANDRA_HEAP_NEWSIZE` | `1G`, `256M` | Heap Cassandre; postavljaju se zajedno. |
 
 ## Razvoj
 
-Preduslovi: Node 22 ili noviji, Docker.
+Preduslovi su Node 22 ili noviji i Docker. Baze se dižu preko dev override-a, koji ih izlaže samo na `127.0.0.1`:
 
 ```bash
 npm install
-```
-
-Baze se izlažu samo na loopback (`127.0.0.1`) preko dev override-a:
-
-```bash
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d redis cassandra cassandra-init
 ```
 
-Backend van Dockera čita `apps/backend/.env.local`:
+Backend i frontend se zatim pokreću van Docker-a. Backend čita `apps/backend/.env.local` (`NODE_ENV=development`, baze na `localhost`):
 
-```powershell
-Copy-Item .env.local.example apps/backend/.env.local
+```bash
+cp .env.local.example apps/backend/.env.local
 npm run start:api        # u drugom terminalu: npm run start:worker
-npm run start:frontend   # http://localhost:4200, proxy ka api na :3000
+npm run start:frontend   # http://localhost:4200, proxy ka api-ju na :3000
 ```
 
 Provera: `GET http://localhost:3000/api/health` vraća 200 dok su Redis i Cassandra dostupni.
 
-### Provere i testovi
+### Testovi
 
 ```bash
 npm run lint
 npm run build
-npm test
+npm test                               # unit: backend (jest), frontend (vitest), botovi (node:test)
+npm run test:integration -w backend    # integracioni: traže baze iz dev override-a
+npm run test:bots                      # samo čiste funkcije botova
 ```
 
-Integracioni testovi traže gore podignute baze i nisu deo `npm test`. Rade nad Redis DB 1 i posebnim keyspace-om `pixelboard_test` (pravi se iznova pri svakom pokretanju), pa ne diraju razvojne podatke:
+Integracioni testovi rade nad Redis DB 1 i posebnim keyspace-om `pixelboard_test`, koji se pravi iznova pri svakom pokretanju. Razvojni podaci (DB 0, keyspace `pixelboard`) ostaju netaknuti.
 
-```bash
-npm run test:integration -w backend
+## Šta radi Redis, šta Cassandra
+
+Redosled prati prijavu tema. Putanje su relativne u odnosu na `apps/backend/src/`.
+
+**Redis (tema II)**
+
+| Stavka | Kako | Gde u kodu |
+|---|---|---|
+| Trenutno stanje platna | String `canvas:main` (1 bajt po pikselu), `canvas:version`, `config:canvas` | `redis/keys.ts`, `canvas/canvas.service.ts` |
+| Validacija i upis poteza | Atomična Lua skripta: status, granice, cooldown, zona, `BITFIELD SET u8`, `INCR` verzije, `XADD`, `PUBLISH` | `redis/lua/place_pixel.lua` |
+| Cooldown između poteza | Ključ `cooldown:{uid}` sa `SET ... PX` u istoj Lua skripti; preostalo vreme iz `PTTL` | `redis/lua/place_pixel.lua` |
+| Zaključavanje zona | Lua skripte nad ZSET-om `zones:active` (score = istek) i hash-om `zone:{id}`; istek prati scheduler u workeru pod lock-om | `redis/lua/lock_zone.lua`, `redis/lua/unlock_zone.lua`, `worker/zone-scheduler.service.ts` |
+| Sesije i online status | Hash `session:{sid}` sa TTL-om (sliding); ZSET `online:users` (score = poslednji heartbeat) | `auth/session.service.ts`, `presence/presence.service.ts` |
+| Live prikaz promena | Pub/Sub `canvas:updates` i `zones:updates`, batch na 50 ms, Socket.IO Redis adapter za više instanci | `canvas/canvas.gateway.ts`, `zones/zones.gateway.ts` |
+| Live chat | Stream `chat:global` (`MAXLEN ~ 500`), rate limit Lua skriptom (`rl:chat:{uid}`) | `chat/chat.service.ts`, `redis/lua/rate_limit.lua` |
+| Red događaja ka trajnom skladištu | Stream-ovi `stream:moves` i `stream:events`, consumer grupa `persisters` (`XREADGROUP`, `XACK`, `XAUTOCLAIM`, `XTRIM MINID`) | `worker/persister/stream-persister.ts` |
+| Registracija (zaštita) | Rate limit po IP adresi (`rl:register:{ip}`) | `auth/auth.controller.ts` |
+| Oporavak posle pada Redisa | Redis prima stanje vraćeno iz Cassandre; lock `lock:recovery`, status `canvas:status` | `canvas/recovery.service.ts` |
+
+**Cassandra (tema I)**
+
+| Stavka | Kako | Gde u kodu |
+|---|---|---|
+| Trenutno stanje platna (trajno) | `canvas_snapshots`: jedna particija, `taken_at DESC`; čuva se #0 i poslednjih `SNAPSHOT_KEEP` | `snapshot/snapshots.service.ts`, `worker/snapshotter.service.ts` |
+| Zaključavanje zona (istorija) | `zone_locks_by_month`, `zone_locks_by_owner`, `zone_locks_active` (`USING TTL`) | `worker/persister/zone-event.ts`, `zone-locks/zone-locks.service.ts` |
+| Red događaja (odredište) | Idempotentan upis: ključ je izveden iz ID-a poruke u stream-u | `worker/persister/move-writer.ts`, `worker/persister/events-persister.service.ts` |
+| Istorija poteza po pikselu | `pixel_history`: particija `(x, y)`, najnovije prvo, paging | `history/pixels.controller.ts` |
+| Replay kroz vreme | `moves_by_time`: satni bucket-i, tuple relacija `(placed_at, seq) > (?, ?)`, plus snapshot kao početna slika | `snapshot/moves-reader.service.ts`, `replay/replay.service.ts` |
+| Statistika i heatmap | Counter tabele `heatmap_total` (ćelije 10×10), `activity_by_hour`, `color_usage_daily` | `worker/persister/move-writer.ts`, `stats/stats.service.ts` |
+| Registracija, jedinstveno korisničko ime | `users_by_username` sa LWT `INSERT ... IF NOT EXISTS` | `auth/users.service.ts` |
+| Vraćanje platna posle pada Redisa | Najnoviji snapshot plus replay poteza iz `moves_by_time` posle `last_stream_id` | `canvas/recovery.service.ts` |
+
+Šema svih tabela je u `infra/cassandra/schema.cql`.
+
+## Struktura repoa
+
+```
+apps/backend/        NestJS (api i worker), Lua skripte u src/redis/lua, testovi u test/
+apps/frontend/       Angular aplikacija i nginx.conf
+packages/shared/     zajednički tipovi, paleta, konstante
+infra/               schema.cql (Cassandra), redis.conf
+tools/demo/          canvas-hash.mjs (hash platna pre i posle pada Redisa)
+tools/bots/          botovi za demo
+docs/DEMO.md         scenario odbrane (10 minuta)
 ```
 
-## Demo: pad Redisa
+## Botovi i demo skripta
 
-Stanje platna živi u Redisu, a trajna kopija je u Cassandri (snapshot-ovi i istorija poteza). Posle gubitka Redisa `api` sam vraća platno, bez restarta.
+Scenario odbrane, korak po korak sa komandama, je u [docs/DEMO.md](docs/DEMO.md).
 
-Stanje pre pada (SHA-256 i verzija platna):
-
-```powershell
-node tools/demo/canvas-hash.mjs http://localhost:8080
-```
-
-Običan restart Redisa (AOF vraća sve podatke, oporavak nije potreban, hash je isti):
-
-```powershell
-docker compose restart redis
-node tools/demo/canvas-hash.mjs http://localhost:8080
-```
-
-Gubitak podataka Redisa (briše se i volume), platno se vraća iz Cassandre:
-
-```powershell
-# sačekaj da worker upiše poteze u Cassandru (pending 0):
-docker compose exec redis redis-cli XINFO GROUPS stream:moves
-
-docker compose rm -sf redis
-$project = (docker compose config --format json | ConvertFrom-Json).name
-docker volume rm "${project}_redis_data"
-docker compose up -d redis
-
-docker compose logs -f api      # vidi se "platno spremno (... snapshot v... + ... poteza iz replay-a)"
-node tools/demo/canvas-hash.mjs http://localhost:8080   # čeka 503 dok oporavak traje, pa ispiše isti hash
-```
-
-Dok oporavak traje, `GET /api/canvas` vraća 503 sa `Retry-After`, potezi se odbijaju, a `GET /api/health` i dalje vraća 200 (u telu je `canvas: recovering`). Gubi se samo ono što još nije stiglo u Cassandru (po pravilu najviše sekunda poteza), kao i prolazno stanje Redisa: sesije (korisnici se ponovo prijavljuju) i cooldown-ovi.
-
-## Demo: botovi
-
-`tools/bots/bots.mjs` pokreće botove koji crtaju uzorak po platnu uživo (vidi se online brojač, chat, replay i statistika). Treba samo pokrenuta aplikacija; `socket.io-client` je već u workspace-u.
+`tools/bots/bots.mjs` pokreće botove koji crtaju uzorak po platnu uživo, pa se vide online brojač, chat, replay i statistika. Potrebna je samo pokrenuta aplikacija; `socket.io-client` je već u workspace-u.
 
 ```bash
 node tools/bots/bots.mjs --help
@@ -109,11 +139,9 @@ node tools/bots/bots.mjs --pattern text --text "NBP"
 node tools/bots/bots.mjs --pattern image --image slika.png   # samo PNG (8-bit RGB/RGBA)
 ```
 
-Uzorci su `flag`, `noise`, `text`, `image` i `mandelbrot`. Pikseli uzorka se dele među botovima (round-robin), a svaki bot čeka tačno onoliko koliko server kaže (`cooldownMs`, odnosno `retryInMs` uz grešku COOLDOWN). Ctrl+C uredno gasi botove.
+Uzorci su `flag`, `noise`, `text`, `image` i `mandelbrot`. Pikseli uzorka se dele među botovima (round-robin). Svaki bot čeka tačno onoliko koliko server kaže (`cooldownMs`, odnosno `retryInMs` uz grešku COOLDOWN). Ctrl+C uredno gasi botove.
 
-- **Cooldown za demo.** Vrednost se čita iz Redisa (`config:canvas`), a iz `COOLDOWN_MS` se upisuje samo pri oporavku platna. Zato je najlakše promeniti je odmah, bez restarta: `docker compose exec redis redis-cli HSET config:canvas cooldown_ms 200`. Za 300×300 i 20 botova sa 5000 ms crtanje bi trajalo satima.
+- **Cooldown za demo.** Vrednost se čita iz Redisa (`config:canvas`), a iz `COOLDOWN_MS` se upisuje samo pri oporavku platna. Najlakše je promeniti je odmah, bez restarta: `docker compose exec redis redis-cli HSET config:canvas cooldown_ms 200`. Za 300×300 i 20 botova sa 5000 ms crtanje bi trajalo satima.
 - **Ograničenje registracije.** Dozvoljeno je `REGISTER_RATE_LIMIT` registracija po IP adresi na sat (podrazumevano 5). Za demo u `.env` postavi `REGISTER_RATE_LIMIT=1000` i pokreni `docker compose up -d api`. Nalozi botova se čuvaju u `tools/bots/.accounts.json` (u `.gitignore`), pa ponovno pokretanje ne troši registracije.
 
-## Produkcija
-
-U `.env` postavi `NODE_ENV=production` i obavezno promeni `ADMIN_PASSWORD`; u produkciji backend odbija prazan ili `change-me` `ADMIN_PASSWORD`. Na serveru sa HTTPS-om postavi `COOKIE_SECURE=true`.
+`tools/demo/canvas-hash.mjs [URL]` ispisuje SHA-256 i verziju platna. Pokreće se pre i posle gubitka Redisa: isti hash znači da je platno vraćeno iz Cassandre bez gubitka (vidi korak 6 u `docs/DEMO.md`).
