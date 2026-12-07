@@ -8,16 +8,27 @@ import {
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatButtonToggle, MatButtonToggleGroup } from '@angular/material/button-toggle';
-import { ZONE_DURATIONS_MIN, type ZoneDurationMinutes } from '@pixelboard/shared';
+import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
+import { ZONE_DURATIONS_MIN, type Zone, type ZoneDurationMinutes } from '@pixelboard/shared';
 import { AuthStore } from '../../core/auth/auth.store';
 import { CanvasService } from '../../canvas/canvas';
 import { ZonesStore } from '../zones.store';
 import { formatRemaining, rectArea, rectHeight, rectWidth, remainingMs } from '../zone-logic';
 
-/** kontrole zona u doku (samo prijavljeni): zaključavanje izborom na platnu i otključavanje */
+/**
+ * kontrole zona u doku (samo prijavljeni): zaključavanje izborom na platnu i otključavanje;
+ * admin uz to može da otključa tuđe zone
+ */
 @Component({
   selector: 'app-zone-panel',
-  imports: [MatButton, MatButtonToggle, MatButtonToggleGroup],
+  imports: [
+    MatButton,
+    MatButtonToggle,
+    MatButtonToggleGroup,
+    MatMenu,
+    MatMenuItem,
+    MatMenuTrigger,
+  ],
   templateUrl: './zone-panel.html',
   styleUrl: './zone-panel.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -33,6 +44,12 @@ export class ZonePanel {
   protected readonly myZone = computed(() => {
     const id = this.auth.user()?.id;
     return this.zones.zones().find((z) => z.ownerId === id) ?? null;
+  });
+  /** tuđe aktivne zone, samo za admina (server ionako proverava ulogu) */
+  protected readonly otherZones = computed(() => {
+    const user = this.auth.user();
+    if (user?.role !== 'admin') return [];
+    return this.zones.zones().filter((z) => z.ownerId !== user.id);
   });
   protected readonly size = computed(() => {
     const s = this.zones.selection();
@@ -52,10 +69,14 @@ export class ZonePanel {
 
   constructor() {
     effect((onCleanup) => {
-      if (!this.myZone()) return;
+      if (!this.myZone() && this.otherZones().length === 0) return;
       const id = setInterval(() => this.now.set(Date.now()), 1000);
       onCleanup(() => clearInterval(id));
     });
+  }
+
+  protected remaining(z: Zone): string {
+    return formatRemaining(remainingMs(z.expiresAt, this.now()));
   }
 
   protected setDuration(value: ZoneDurationMinutes): void {

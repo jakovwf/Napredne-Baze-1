@@ -530,6 +530,43 @@ describe('zone (integration)', () => {
       expect((await byOwner(zone)).first()?.['release_reason']).toBe('manual');
     });
 
+    it('admin otključava tuđu zonu: razlog je admin u streamu i u istoriji', async () => {
+      const owner = await login();
+      // admina je upisao AdminSeedService pri startu aplikacije
+      const adminLogin = await http()
+        .post('/api/auth/login')
+        .send({
+          username: config.admin.username,
+          password: config.admin.password,
+        })
+        .expect(200);
+      const adminCookie = (
+        adminLogin.headers['set-cookie'] as unknown as string[]
+      )[0].split(';')[0];
+      const zone = (
+        await http()
+          .post('/api/zones')
+          .set('Cookie', owner.cookie)
+          .send(lockBody(0, 0, 2, 2))
+          .expect(201)
+      ).body as Zone;
+
+      await http()
+        .delete(`/api/zones/${zone.id}`)
+        .set('Cookie', adminCookie)
+        .expect(204);
+
+      expect(await redis.client.exists(`zone:${zone.id}`)).toBe(0);
+      const events = await eventsAfter();
+      expect(field(events.at(-1)!, 'reason')).toBe('admin');
+
+      const svc = eventsPersister();
+      await svc.ensureGroup();
+      await svc.processEntries(events);
+      expect((await byMonth(zone)).first()?.['release_reason']).toBe('admin');
+      expect((await byOwner(zone)).first()?.['release_reason']).toBe('admin');
+    });
+
     it('zaključavanje i otključavanje u istom batch-u: aktivna zona se ne upisuje', async () => {
       const { cookie } = await login();
       const zone = (

@@ -59,4 +59,5 @@ export interface ZoneHistoryPage {
   nextCursor: string | null;
 }
 
-export type ZoneReleaseReason = "manual" | "expired";
+/** "manual" je vlasnik, "admin" je admin koji otključava tuđu zonu */
+export type ZoneReleaseReason = "manual" | "expired" | "admin";

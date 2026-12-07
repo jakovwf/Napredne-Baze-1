@@ -1,13 +1,15 @@
 -- numberOfKeys: 4
 --
--- unlock_zone: oslobađanje zone, i ručno (vlasnik) i pri isteku (scheduler). isti put za oba
--- slučaja: brisanje iz Redisa, događaj u stream:events i obaveštenje klijentima, atomično.
+-- unlock_zone: oslobađanje zone, i ručno (vlasnik ili admin) i pri isteku (scheduler). isti
+-- put za sve slučajeve: brisanje iz Redisa, događaj u stream:events i obaveštenje klijentima,
+-- atomično.
 --
 -- KEYS: 1 zones:active  2 zone:{id}  3 stream:events  4 zones:updates (pub/sub kanal)
 -- ARGV: 1 id  2 requesterId (prazno za istek)  3 reason ('manual' | 'expired')  4 nowMs
+--       5 role (uloga onog ko traži, prazno za istek)
 --
 -- povratna vrednost:
---   {'OK', reason}
+--   {'OK', reason}   reason je 'admin' kad admin otključa tuđu zonu
 --   {'ERR_NOT_FOUND'} | {'ERR_NOT_OWNER'} | {'ERR_NOT_EXPIRED'}
 
 local raw = redis.call('HGETALL', KEYS[2])
@@ -19,7 +21,11 @@ local now = tonumber(ARGV[4])
 local expired = tonumber(h.expiresAt) <= now
 local reason = ARGV[3]
 if reason == 'manual' then
-  if h.ownerId ~= ARGV[2] then return {'ERR_NOT_OWNER'} end
+  if h.ownerId ~= ARGV[2] then
+    -- tuđu zonu sme da otključa samo admin
+    if ARGV[5] ~= 'admin' then return {'ERR_NOT_OWNER'} end
+    reason = 'admin'
+  end
   -- zona je već istekla, scheduler je samo još nije pokupio
   if expired then reason = 'expired' end
 elseif not expired then

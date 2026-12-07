@@ -17,6 +17,7 @@ export function zoneDurationMin(z: ZoneHistoryItem): number {
 /** kako se zona završila; bez releasedAt je i dalje aktivna, ili istekla a još neupisana */
 export function zoneEndLabel(z: ZoneHistoryItem, now: number): string {
   if (z.releaseReason === 'manual') return 'otključana';
+  if (z.releaseReason === 'admin') return 'otključao admin';
   if (z.releaseReason === 'expired' || z.expiresAt <= now) return 'istekla';
   return 'aktivna';
 }

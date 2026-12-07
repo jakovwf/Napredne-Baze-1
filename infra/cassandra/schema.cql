@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS zone_locks_by_month (
   x1 smallint, y1 smallint, x2 smallint, y2 smallint,
   expires_at     timestamp,
   released_at    timestamp,   -- null dok zona traje
-  release_reason text,        -- 'manual' | 'expired'
+  release_reason text,        -- 'manual' | 'expired' | 'admin'
   PRIMARY KEY ((month), locked_at, zone_id)
 ) WITH CLUSTERING ORDER BY (locked_at DESC, zone_id ASC);
 

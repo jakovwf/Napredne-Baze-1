@@ -69,9 +69,22 @@ describe('parseZoneEvent', () => {
         'releasedAt',
         '1',
         'reason',
-        'admin',
+        'nepoznat',
       ]),
     ).toThrow(InvalidEventError);
+  });
+
+  it('prihvata razlog admin (admin je otključao tuđu zonu)', () => {
+    const released = parseZoneEvent([
+      'type',
+      'zone_released',
+      ...base,
+      'releasedAt',
+      '1000',
+      'reason',
+      'admin',
+    ]);
+    expect(released.reason).toBe('admin');
   });
 });
 

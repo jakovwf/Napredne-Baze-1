@@ -55,7 +55,7 @@ export function zoneErrorMessage(err: unknown): string {
       case 'NOT_READY':
         return 'Platno se vraća, pokušaj za trenutak.';
       case 'NOT_OWNER':
-        return 'Samo vlasnik može da otključa zonu.';
+        return 'Samo vlasnik ili admin može da otključa zonu.';
       case 'NOT_FOUND':
         return 'Zona je već istekla.';
     }

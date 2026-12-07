@@ -94,7 +94,7 @@ const ERRORS: Record<
   },
   NOT_OWNER: {
     status: HttpStatus.FORBIDDEN,
-    message: 'Samo vlasnik može da otključa zonu',
+    message: 'Samo vlasnik ili admin može da otključa zonu',
   },
 };
 
@@ -167,7 +167,13 @@ export class ZonesController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user: PublicUser,
   ): Promise<void> {
-    const res = await this.zones.unlock(id, user.id, 'manual');
+    const res = await this.zones.unlock(
+      id,
+      user.id,
+      'manual',
+      Date.now(),
+      user.role,
+    );
     if (!res.ok)
       throw zoneError(res.error === 'NOT_OWNER' ? 'NOT_OWNER' : 'NOT_FOUND');
   }

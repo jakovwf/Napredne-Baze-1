@@ -51,7 +51,8 @@ node tools/bots/bots.mjs --bots 20 --pattern flag --duration 180
 - U prvom prozoru klikni „Zaključaj zonu“, prevuci pravougaonik i izaberi 1 min, pa „Zaključaj“. Pojavi se okvir sa imenom i odbrojavanjem.
 - U drugom (privatnom) prozoru se prijavi kao drugi korisnik i klikni u zonu. Poruka glasi „Ovaj deo platna je zaključao demo_ana, još m:ss.“ Botovi u zoni dobijaju ZONE_LOCKED.
 - Posle minuta zona nestaje sama (scheduler u workeru, `unlock_zone.lua`).
-- Na `/zones` se vidi istorija iz Cassandre, sa „Učitaj još“ i „Samo moje“.
+- Admin (nalog iz `.env`) u doku ima dugme „Tuđe zone“ i može da otključa bilo koju pre isteka.
+- Na `/zones` se vidi istorija iz Cassandre, sa „Učitaj još“ i „Samo moje“. Zona koju je otključao admin ima oznaku „otključao admin“.
 
 ```bash
 docker compose exec redis redis-cli ZRANGE zones:active 0 -1 WITHSCORES

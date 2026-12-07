@@ -45,6 +45,24 @@
     </button>
   }
 
+  @if (!zones.selecting() && otherZones().length) {
+    <button
+      mat-stroked-button
+      type="button"
+      [matMenuTriggerFor]="adminMenu"
+      [disabled]="zones.saving()"
+    >
+      Tuđe zone ({{ otherZones().length }})
+    </button>
+  }
+  <mat-menu #adminMenu="matMenu">
+    @for (z of otherZones(); track z.id) {
+      <button mat-menu-item type="button" (click)="zones.unlock(z.id)">
+        Otključaj: {{ z.ownerName }} ({{ z.x1 }}, {{ z.y1 }}) · {{ remaining(z) }}
+      </button>
+    }
+  </mat-menu>
+
   @if (zones.error()) {
     <span class="error" role="alert">{{ zones.error() }}</span>
   }

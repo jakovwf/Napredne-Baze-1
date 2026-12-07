@@ -62,7 +62,7 @@ export function parseZoneEvent(fields: string[]): ZoneEvent {
   };
   if (type === 'zone_released') {
     const reason = map.get('reason');
-    if (reason !== 'manual' && reason !== 'expired') {
+    if (reason !== 'manual' && reason !== 'expired' && reason !== 'admin') {
       throw new InvalidEventError(`nepoznat razlog "${reason}"`);
     }
     event.releasedAt = new Date(num(map, 'releasedAt'));

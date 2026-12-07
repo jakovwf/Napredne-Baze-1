@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type {
   PublicUser,
+  Role,
   Zone,
   ZoneHistoryItem,
   ZoneHistoryPage,
@@ -202,12 +203,16 @@ export class ZoneLocksService {
     };
   }
 
-  /** ručno otključavanje (samo vlasnik) ili istek (requesterId = '', reason = 'expired') */
+  /**
+   * ručno otključavanje (vlasnik, ili admin tuđu zonu) ili istek (requesterId = '',
+   * reason = 'expired'). da li je razlog 'admin' odlučuje skripta, koja atomično vidi vlasnika.
+   */
   async unlock(
     id: string,
     requesterId: string,
-    reason: ZoneReleaseReason,
+    reason: Exclude<ZoneReleaseReason, 'admin'>,
     now = Date.now(),
+    requesterRole: Role | '' = '',
   ): Promise<UnlockResult | { ok: false; error: 'NOT_EXPIRED' }> {
     const [code, r] = (await this.lua.run(
       'unlock_zone',
@@ -217,7 +222,7 @@ export class ZoneLocksService {
         RedisKeys.streamEvents(),
         RedisKeys.zonesUpdates(),
       ],
-      [id, requesterId, reason, now],
+      [id, requesterId, reason, now, requesterRole],
     )) as [string, string?];
     if (code === 'OK') return { ok: true, reason: r as ZoneReleaseReason };
     if (code === 'ERR_NOT_OWNER') return { ok: false, error: 'NOT_OWNER' };
