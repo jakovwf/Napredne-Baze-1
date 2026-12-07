@@ -4,6 +4,17 @@ import {
   ZONE_MAX_PER_USER_DEFAULT,
 } from '@pixelboard/shared';
 
+/**
+ * da li je Origin zahteva dozvoljen: prazna lista znači bez provere (sve ide preko istog
+ * nginx-a, isti origin), a zahtev bez Origin zaglavlja nije iz browsera (npr. botovi)
+ */
+export function isOriginAllowed(
+  origin: string | undefined,
+  allowed: readonly string[],
+): boolean {
+  return allowed.length === 0 || !origin || allowed.includes(origin);
+}
+
 export const APP_ROLES = ['api', 'worker'] as const;
 export type AppRole = (typeof APP_ROLES)[number];
 
@@ -28,6 +39,8 @@ export interface AppConfig {
   /** pokušaja registracije po IP adresi na sat */
   registerRateLimit: number;
   cookieSecure: boolean;
+  /** dozvoljeni Origin-i (npr. https://board.example.com); prazno = bez provere */
+  allowedOrigins: string[];
   admin: { username: string; password: string };
 }
 
@@ -131,6 +144,10 @@ export function loadConfig(env: Env): AppConfig {
     },
     registerRateLimit: int('REGISTER_RATE_LIMIT', 5, 1),
     cookieSecure: bool('COOKIE_SECURE', false),
+    allowedOrigins: (env.ALLOWED_ORIGINS ?? '')
+      .split(',')
+      .map((o) => o.trim().replace(/\/$/, ''))
+      .filter(Boolean),
     admin: { username: text('ADMIN_USERNAME'), password: adminPassword },
   };
 

@@ -1,4 +1,4 @@
-import { Logger, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Logger, OnModuleDestroy } from '@nestjs/common';
 import {
   ConnectedSocket,
   MessageBody,
@@ -19,6 +19,7 @@ import type {
 import { createAdapter } from '@socket.io/redis-adapter';
 import type { Server, Socket } from 'socket.io';
 import { SessionService } from '../auth/session.service';
+import { APP_CONFIG, type AppConfig, isOriginAllowed } from '../config/config';
 import { RedisKeys } from '../redis/keys';
 import { RedisService } from '../redis/redis.service';
 import { CanvasService } from './canvas.service';
@@ -57,6 +58,7 @@ export class CanvasGateway
     private readonly sessions: SessionService,
     private readonly canvas: CanvasService,
     private readonly redis: RedisService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   async afterInit(server: CanvasServer): Promise<void> {
@@ -67,6 +69,15 @@ export class CanvasGateway
 
     // gost se povezuje (vidi platno); bez važeće sesije socket.data.user ostaje prazan
     server.use((socket, next) => {
+      // ALLOWED_ORIGINS: browser sa drugog sajta ne sme da otvori socket sa kolačićem korisnika
+      if (
+        !isOriginAllowed(
+          socket.handshake.headers.origin,
+          this.config.allowedOrigins,
+        )
+      ) {
+        return next(new Error('origin nije dozvoljen'));
+      }
       this.sessions
         .authenticateCookieHeader(socket.handshake.headers.cookie)
         .then((user) => {

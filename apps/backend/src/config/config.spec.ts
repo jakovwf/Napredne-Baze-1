@@ -1,0 +1,47 @@
+import { isOriginAllowed, loadConfig } from './config';
+
+const base = {
+  APP_ROLE: 'api',
+  REDIS_URL: 'redis://localhost:6379',
+  CASSANDRA_CONTACT_POINTS: 'localhost',
+  CASSANDRA_DC: 'dc1',
+  CASSANDRA_KEYSPACE: 'ks',
+  ADMIN_USERNAME: 'admin',
+  ADMIN_PASSWORD: 'tajna-lozinka',
+};
+
+describe('konfiguracija', () => {
+  it('produkcija odbija podrazumevanu admin lozinku', () => {
+    expect(() =>
+      loadConfig({
+        ...base,
+        NODE_ENV: 'production',
+        ADMIN_PASSWORD: 'change-me',
+      }),
+    ).toThrow(/ADMIN_PASSWORD/);
+    expect(loadConfig({ ...base, NODE_ENV: 'production' }).nodeEnv).toBe(
+      'production',
+    );
+  });
+
+  it('ALLOWED_ORIGINS: lista bez razmaka i završne kose crte, podrazumevano prazna', () => {
+    expect(loadConfig(base).allowedOrigins).toEqual([]);
+    expect(
+      loadConfig({
+        ...base,
+        ALLOWED_ORIGINS: ' https://a.example.com/, https://b.example.com ',
+      }).allowedOrigins,
+    ).toEqual(['https://a.example.com', 'https://b.example.com']);
+  });
+
+  it('isOriginAllowed: prazna lista i zahtev bez Origin-a prolaze, ostalo mora biti na listi', () => {
+    expect(isOriginAllowed('https://zlo.example', [])).toBe(true);
+    expect(isOriginAllowed(undefined, ['https://a.example.com'])).toBe(true);
+    expect(
+      isOriginAllowed('https://a.example.com', ['https://a.example.com']),
+    ).toBe(true);
+    expect(
+      isOriginAllowed('https://zlo.example', ['https://a.example.com']),
+    ).toBe(false);
+  });
+});

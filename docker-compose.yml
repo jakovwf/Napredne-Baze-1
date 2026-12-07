@@ -1,4 +1,6 @@
-# pokretanje: cp .env.example .env && docker compose up --build  →  http://localhost:8080
+# produkcija: cp .env.example .env (promeni ADMIN_PASSWORD), pa docker compose up -d --build
+#   → http://localhost:${FRONTEND_PORT:-8080}; redis i cassandra nisu izloženi van docker mreže
+# razvoj: dodaj docker-compose.dev.yml (baze na 127.0.0.1), vidi README
 
 x-app-env: &app-env
   PORT: ${PORT:-3000}
@@ -11,6 +13,7 @@ x-app-env: &app-env
   COOLDOWN_MS: ${COOLDOWN_MS:-5000}
   SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-7}
   COOKIE_SECURE: ${COOKIE_SECURE:-false}
+  ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
   PERSISTER_BATCH_SIZE: ${PERSISTER_BATCH_SIZE:-500}
   PERSISTER_BLOCK_MS: ${PERSISTER_BLOCK_MS:-2000}
   PERSISTER_CLAIM_IDLE_MS: ${PERSISTER_CLAIM_IDLE_MS:-30000}
@@ -32,7 +35,7 @@ services:
     environment:
       - CASSANDRA_CLUSTER_NAME=nbp-cluster
       - CASSANDRA_DC=datacenter1
-      # razvojne vrednosti, na serveru povećati preko .env (obe se postavljaju zajedno)
+      # ograničen heap (VM sa ~4 GB); menja se kroz .env, obe vrednosti zajedno
       - MAX_HEAP_SIZE=${CASSANDRA_MAX_HEAP_SIZE:-1G}
       - HEAP_NEWSIZE=${CASSANDRA_HEAP_NEWSIZE:-256M}
     volumes:
@@ -79,7 +82,7 @@ services:
     environment:
       <<: *app-env
       APP_ROLE: api
-      NODE_ENV: ${NODE_ENV:-development}
+      NODE_ENV: ${NODE_ENV:-production}
     depends_on:
       cassandra:
         condition: service_healthy
@@ -103,7 +106,7 @@ services:
     environment:
       <<: *app-env
       APP_ROLE: worker
-      NODE_ENV: ${NODE_ENV:-development}
+      NODE_ENV: ${NODE_ENV:-production}
     depends_on:
       cassandra:
         condition: service_healthy
@@ -119,7 +122,7 @@ services:
     container_name: nbp-frontend
     restart: unless-stopped
     ports:
-      - "8080:80"
+      - "${FRONTEND_PORT:-8080}:80"
     depends_on:
       api:
         condition: service_healthy
