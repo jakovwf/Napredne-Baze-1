@@ -69,6 +69,7 @@ describe('lua skripte (integration)', () => {
         RedisKeys.canvasUpdates(),
         RedisKeys.walletBalances(),
         RedisKeys.heatCells(),
+        RedisKeys.pixelOwners(),
       ],
       [user.id, user.username, x, y, color, nowMs, user.role, 500, 1, 10],
     ) as Promise<(string | number)[]>;

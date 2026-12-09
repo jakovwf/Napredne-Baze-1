@@ -58,6 +58,7 @@ export function placeViaLua(
       'canvas:updates',
       'wallet:balances',
       'heat:cells',
+      'pixels:owners',
     ],
     [uid, 'tester', x, y, color, Date.now(), 'admin', 500, 1, 10],
   ) as Promise<(string | number)[]>;

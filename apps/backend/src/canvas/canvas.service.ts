@@ -25,6 +25,9 @@ export type PlaceOutcome =
       error: PixelPlaceError;
       retryInMs?: number;
       lockId?: string;
+      /** PIXEL_OWNED: vlasnik i kraj vlasništva (epoch ms) */
+      ownerName?: string;
+      ownedUntil?: number;
     };
 
 export interface CanvasSnapshot {
@@ -49,6 +52,7 @@ const LUA_ERRORS: Record<string, PixelPlaceError> = {
   ERR_COOLDOWN: 'COOLDOWN',
   ERR_ZONE_LOCKED: 'ZONE_LOCKED',
   ERR_INVALID_COORDS: 'INVALID_COORDS',
+  ERR_PIXEL_OWNED: 'PIXEL_OWNED',
 };
 
 @Injectable()
@@ -84,6 +88,7 @@ export class CanvasService {
         RedisKeys.canvasUpdates(),
         RedisKeys.walletBalances(),
         RedisKeys.heatCells(),
+        RedisKeys.pixelOwners(),
       ],
       [
         user.id,
@@ -97,7 +102,7 @@ export class CanvasService {
         this.config.market.earnPerMove,
         HEATMAP_CELL_SIZE,
       ],
-    )) as [string, string | number, number?, number?, number?];
+    )) as [string, string | number, (string | number)?, number?, number?];
 
     const [code, a, version, cooldownMs, balance] = res;
     if (code === 'OK') {
@@ -115,6 +120,14 @@ export class CanvasService {
     }
     if (code === 'ERR_ZONE_LOCKED') {
       return { ok: false, error, lockId: String(a) };
+    }
+    if (code === 'ERR_PIXEL_OWNED') {
+      return {
+        ok: false,
+        error,
+        ownerName: String(a),
+        ownedUntil: Number(version),
+      };
     }
     return { ok: false, error };
   }

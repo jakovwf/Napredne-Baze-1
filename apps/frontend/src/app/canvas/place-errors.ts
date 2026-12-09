@@ -11,6 +11,8 @@ export function placeErrorMessage(error: PlaceFailure, retryInMs?: number): stri
         : 'Još malo strpljenja, cooldown je u toku.';
     case 'ZONE_LOCKED':
       return 'Ovaj deo platna je zaključan.';
+    case 'PIXEL_OWNED':
+      return 'Ovaj piksel je kupio drugi korisnik, bojiti ga može tek kad vlasništvo istekne.';
     case 'UNAUTHORIZED':
       return 'Prijavi se da bi bojio.';
     case 'NOT_READY':

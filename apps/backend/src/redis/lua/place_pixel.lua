@@ -1,4 +1,4 @@
--- numberOfKeys: 10
+-- numberOfKeys: 11
 --
 -- place_pixel: provera i upis poteza kao jedna atomična operacija.
 -- redis izvršava skriptu u jednoj niti, bez prekida: nijedna druga komanda (ni sa druge
@@ -9,14 +9,14 @@
 --
 -- KEYS: 1 canvas:main     2 canvas:status   3 cooldown:{uid}   4 zones:active
 --       5 stream:moves    6 canvas:version  7 config:canvas    8 canvas:updates (pub/sub kanal)
---       9 wallet:balances 10 heat:cells
+--       9 wallet:balances 10 heat:cells 11 pixels:owners
 -- ARGV: 1 uid  2 username  3 x  4 y  5 color  6 nowMs  7 role
 --       8 startCredits  9 earnPerMove  10 heatCellSize
 --
 -- povratna vrednost:
 --   {'OK', streamId, version, cooldownMs, balance}   balance je -1 za admina (ne zarađuje)
 --   {'ERR_NOT_READY'} | {'ERR_INVALID_COORDS'} | {'ERR_COOLDOWN', preostaloMs}
---   {'ERR_ZONE_LOCKED', lockId}
+--   {'ERR_ZONE_LOCKED', lockId} | {'ERR_PIXEL_OWNED', vlasnikIme, istekMs}
 -- boja se proverava u gateway-u, koordinate ovde (dimenzije su u config:canvas)
 
 -- platno prima poteze samo kad je status ready
@@ -40,15 +40,28 @@ if not isAdmin then
   local ttl = redis.call('PTTL', KEYS[3])
   if ttl > 0 then return {'ERR_COOLDOWN', ttl} end
 
+  -- kupljen piksel: polje hash-a ističe samo (HPEXPIREAT), pa HGET za istekao piksel vraća
+  -- nil. vrednost je "vlasnikId|istekMs|vlasnikIme". samo vlasnik sme da ga boji, a njega
+  -- zona ne zaustavlja: vlasništvo ima prednost nad zonom
+  local owned = redis.call('HGET', KEYS[11], x .. ':' .. y)
+  local ownedByMe = false
+  if owned then
+    local ownerId, ownedUntil, ownerName = string.match(owned, '([^|]+)|(%d+)|(.*)')
+    if ownerId ~= ARGV[1] then return {'ERR_PIXEL_OWNED', ownerName, ownedUntil} end
+    ownedByMe = true
+  end
+
   -- aktivne zone: score = expiresAt, istekle preskačemo (briše ih scheduler);
   -- član je "lockId|x1|y1|x2|y2|ownerId", vlasnik zone sme da boji u njoj
-  local zones = redis.call('ZRANGEBYSCORE', KEYS[4], '(' .. ARGV[6], '+inf')
-  for _, m in ipairs(zones) do
-    local id, x1, y1, x2, y2, owner =
-      string.match(m, '([^|]+)|(%d+)|(%d+)|(%d+)|(%d+)|([^|]+)')
-    if id and x >= tonumber(x1) and x <= tonumber(x2)
-       and y >= tonumber(y1) and y <= tonumber(y2) and owner ~= ARGV[1] then
-      return {'ERR_ZONE_LOCKED', id}
+  if not ownedByMe then
+    local zones = redis.call('ZRANGEBYSCORE', KEYS[4], '(' .. ARGV[6], '+inf')
+    for _, m in ipairs(zones) do
+      local id, x1, y1, x2, y2, owner =
+        string.match(m, '([^|]+)|(%d+)|(%d+)|(%d+)|(%d+)|([^|]+)')
+      if id and x >= tonumber(x1) and x <= tonumber(x2)
+         and y >= tonumber(y1) and y <= tonumber(y2) and owner ~= ARGV[1] then
+        return {'ERR_ZONE_LOCKED', id}
+      end
     end
   end
 end

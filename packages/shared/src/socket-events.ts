@@ -23,7 +23,9 @@ export type PixelPlaceError =
   | "INVALID_COLOR"
   | "NOT_READY"
   | "COOLDOWN"
-  | "ZONE_LOCKED";
+  | "ZONE_LOCKED"
+  /** piksel je kupio drugi korisnik i vlasništvo još traje */
+  | "PIXEL_OWNED";
 
 export type PixelPlaceAck =
   /** balance: krediti posle poteza (nema ih za admina) */
@@ -33,6 +35,9 @@ export type PixelPlaceAck =
       error: PixelPlaceError;
       retryInMs?: number;
       lockId?: string;
+      /** PIXEL_OWNED: ko je vlasnik i do kada (epoch ms) */
+      ownerName?: string;
+      ownedUntil?: number;
     };
 
 /** batch promena: `v[i]` je verzija platna za `p[i] = [x, y, color]` */

@@ -43,6 +43,16 @@ describe('konfiguracija', () => {
     );
   });
 
+  it('MARKET_OWNERSHIP_MINUTES: podrazumevano 24 h, u konfiguraciji su milisekunde', () => {
+    expect(loadConfig(base).market.ownershipMs).toBe(24 * 60 * 60_000);
+    expect(
+      loadConfig({ ...base, MARKET_OWNERSHIP_MINUTES: '2' }).market.ownershipMs,
+    ).toBe(120_000);
+    expect(() =>
+      loadConfig({ ...base, MARKET_OWNERSHIP_MINUTES: '0' }),
+    ).toThrow(/MARKET_OWNERSHIP_MINUTES/);
+  });
+
   it('isOriginAllowed: prazna lista i zahtev bez Origin-a prolaze, ostalo mora biti na listi', () => {
     expect(isOriginAllowed('https://zlo.example', [])).toBe(true);
     expect(isOriginAllowed(undefined, ['https://a.example.com'])).toBe(true);

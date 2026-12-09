@@ -3,13 +3,14 @@ import { HEATMAP_GRID } from '@pixelboard/shared';
 import { CassandraService } from '../cassandra/cassandra.service';
 import { RedisKeys } from '../redis/keys';
 import { RedisService } from '../redis/redis.service';
+import { ownerField, ownerValue } from './ownership';
 
 const WALLET_SCOPE = 'main';
 const PAGE_SIZE = 5000;
 
 /**
- * krediti i heat po ćelijama iz Cassandre nazad u Redis: posle gubitka Redisa i pri prvom
- * pokretanju sa marketplace-om (potezi od ranije postoje samo u Cassandri).
+ * krediti, heat po ćelijama i kupljeni pikseli iz Cassandre nazad u Redis: posle gubitka Redisa
+ * i pri prvom pokretanju sa marketplace-om (potezi od ranije postoje samo u Cassandri).
  * poziva ga RecoveryService pod lock-om `lock:recovery`.
  */
 @Injectable()
@@ -26,7 +27,7 @@ export class MarketStateService {
   }
 
   /** ne radi ništa ako je već učitano */
-  async ensureLoaded(): Promise<void> {
+  async ensureLoaded(now = Date.now()): Promise<void> {
     if (await this.isLoaded()) return;
 
     const wallets: Record<string, number> = {};
@@ -47,6 +48,32 @@ export class MarketStateService {
       heat[`${r['cell_x']}:${r['cell_y']}`] = String(r['moves']);
     }
 
+    // kupljeni pikseli koji još traju (istekli redovi su već nestali sa TTL-om)
+    const owned: {
+      field: string;
+      value: string;
+      uid: string;
+      expiresAt: number;
+    }[] = [];
+    for await (const r of this.rows(
+      'SELECT x, y, owner_id, owner_name, expires_at FROM pixel_ownership_active WHERE scope = ?',
+      [WALLET_SCOPE],
+    )) {
+      const expiresAt = (r['expires_at'] as Date).getTime();
+      if (expiresAt <= now) continue;
+      const uid = String(r['owner_id']);
+      owned.push({
+        field: ownerField(r['x'] as number, r['y'] as number),
+        value: ownerValue(
+          uid,
+          expiresAt,
+          (r['owner_name'] as string | null) ?? '',
+        ),
+        uid,
+        expiresAt,
+      });
+    }
+
     // sve ili ništa: oznaka "učitano" ide u istoj transakciji kao i podaci
     const multi = this.redis.client.multi();
     if (Object.keys(wallets).length > 0) {
@@ -55,11 +82,34 @@ export class MarketStateService {
     if (Object.keys(heat).length > 0) {
       multi.hset(RedisKeys.heatCells(), heat);
     }
+    for (const o of owned) {
+      // isto što radi buy_pixels.lua: vrednost, istek polja i spisak piksela korisnika;
+      // HSET skida istek polja, zato HPEXPIREAT ide posle njega
+      multi
+        .hset(RedisKeys.pixelOwners(), o.field, o.value)
+        .call(
+          'HPEXPIREAT',
+          RedisKeys.pixelOwners(),
+          o.expiresAt,
+          'FIELDS',
+          1,
+          o.field,
+        )
+        .zadd(RedisKeys.userPixels(o.uid), o.expiresAt, o.field);
+    }
     multi.set(RedisKeys.marketLoaded(), '1');
-    await multi.exec();
+    const results = (await multi.exec()) ?? [];
+    // pojedinačna komanda u MULTI-ju može da padne a da exec ipak uspe (npr. Redis stariji od
+    // 7.4 ne zna HPEXPIREAT): tada se oznaka briše, da se učitavanje ponovi, a ne da pikseli
+    // ostanu bez isteka
+    const failed = results.find(([err]) => err);
+    if (failed) {
+      await this.redis.client.del(RedisKeys.marketLoaded());
+      throw new Error(`učitavanje piksela nije uspelo: ${failed[0]?.message}`);
+    }
 
     this.logger.log(
-      `učitano iz Cassandre: stanja kredita ${Object.keys(wallets).length}, heat ćelija ${Object.keys(heat).length}`,
+      `učitano iz Cassandre: stanja kredita ${Object.keys(wallets).length}, heat ćelija ${Object.keys(heat).length}, kupljenih piksela ${owned.length}`,
     );
   }
 

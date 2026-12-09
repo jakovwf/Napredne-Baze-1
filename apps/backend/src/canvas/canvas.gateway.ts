@@ -158,6 +158,8 @@ export class CanvasGateway
       error: res.error,
       retryInMs: res.retryInMs,
       lockId: res.lockId,
+      ownerName: res.ownerName,
+      ownedUntil: res.ownedUntil,
     };
   }
 

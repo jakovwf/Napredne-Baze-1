@@ -27,7 +27,11 @@ export const RedisKeys = {
   // marketplace
   walletBalances: (): string => 'wallet:balances', // hash: userId → krediti
   heatCells: (): string => 'heat:cells', // hash: "cx:cy" → broj poteza
-  marketLoaded: (): string => 'market:loaded', // krediti i heat su učitani iz Cassandre
+  marketLoaded: (): string => 'market:loaded', // krediti, heat i vlasništva su učitani iz Cassandre
+  // hash "x:y" → "vlasnikId|istekMs|vlasnikIme", svako polje ističe samo (HPEXPIREAT)
+  pixelOwners: (): string => 'pixels:owners',
+  // ZSET piksela jednog korisnika, score = istek; služi za ograničenje broja piksela
+  userPixels: (uid: string): string => `pixels:user:${uid}`,
 
   // rate limit
   rlChat: (uid: string): string => `rl:chat:${uid}`,

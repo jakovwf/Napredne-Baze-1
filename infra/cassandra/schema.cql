@@ -118,6 +118,33 @@ CREATE TABLE IF NOT EXISTS wallets (
   PRIMARY KEY ((scope), user_id)
 );
 
+-- q11: istorija transakcija kredita jednog korisnika, najnovije prvo.
+-- red nosi tx_id iz Redisa, pa je ponovljen upis iz streama isti red (idempotentno).
+-- zarada od poteza (+1) se ne beleži: izvedena je iz poteza
+CREATE TABLE IF NOT EXISTS credit_ledger_by_user (
+  user_id       uuid,
+  created_at    timestamp,
+  tx_id         uuid,
+  kind          text,         -- 'purchase' (kupovina od sistema)
+  amount        int,          -- promena kredita, negativno za trošak
+  balance_after int,
+  details       text,         -- npr. '10,10,12,12 (9 piksela)'
+  PRIMARY KEY ((user_id), created_at, tx_id)
+) WITH CLUSTERING ORDER BY (created_at DESC, tx_id ASC);
+
+-- q12: kupljeni pikseli koji još traju, za obnovu Redisa posle pada (jedna particija).
+-- red se upisuje sa USING TTL (preostalo trajanje vlasništva), pa nestaje sam pri isteku
+CREATE TABLE IF NOT EXISTS pixel_ownership_active (
+  scope        text,          -- 'main'
+  x            smallint,
+  y            smallint,
+  owner_id     uuid,
+  owner_name   text,
+  purchased_at timestamp,
+  expires_at   timestamp,
+  PRIMARY KEY ((scope), x, y)
+);
+
 -- q9: snapshot-ovi platna (oporavak i početna tačka replay-a)
 -- najnoviji pre trenutka t: where scope = 'main' and taken_at <= ? limit 1
 CREATE TABLE IF NOT EXISTS canvas_snapshots (
