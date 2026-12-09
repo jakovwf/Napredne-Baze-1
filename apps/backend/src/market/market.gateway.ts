@@ -4,14 +4,29 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
-import type { PixelsPurchasedPayload } from '@pixelboard/shared';
+import type {
+  PixelsListedPayload,
+  PixelsPurchasedPayload,
+} from '@pixelboard/shared';
 import type { CanvasServer } from '../canvas/canvas.gateway';
 import { RedisKeys } from '../redis/keys';
 import { RedisService } from '../redis/redis.service';
 
+/** poruka na kanalu market:updates (pišu je buy_pixels.lua i list_pixels.lua) */
+export type MarketUpdate =
+  | ({ type: 'purchased' } & PixelsPurchasedPayload)
+  | ({ type: 'listed' } & PixelsListedPayload);
+
+function withoutType<T extends { type: string }>(update: T): Omit<T, 'type'> {
+  const copy = { ...update } as Partial<T>;
+  delete copy.type;
+  return copy as Omit<T, 'type'>;
+}
+
 /**
- * market:purchased klijentima. kupovinu objavljuje buy_pixels.lua na kanalu market:updates,
- * pa vest stiže svim api instancama, bez obzira na koju je stigla kupovina.
+ * market:purchased i market:listed klijentima. kupovinu objavljuje buy_pixels.lua, a oglase
+ * list_pixels.lua, na kanalu market:updates, pa vest stiže svim api instancama, bez obzira na
+ * koju je stigao zahtev.
  */
 @WebSocketGateway()
 export class MarketGateway implements OnGatewayInit {
@@ -33,14 +48,19 @@ export class MarketGateway implements OnGatewayInit {
   }
 
   onUpdate(message: string): void {
-    let payload: PixelsPurchasedPayload;
+    let update: MarketUpdate;
     try {
-      payload = JSON.parse(message) as PixelsPurchasedPayload;
+      update = JSON.parse(message) as MarketUpdate;
     } catch {
       this.logger.warn(`neispravna poruka: ${message}`);
       return;
     }
     // local: svaka instanca ima svoju pretplatu, pa bi emit kroz adapter stigao dvaput
-    this.server.local.emit('market:purchased', payload);
+    // tip poruke služi samo za usmeravanje, klijentu se ne šalje
+    if (update.type === 'purchased') {
+      this.server.local.emit('market:purchased', withoutType(update));
+    } else if (update.type === 'listed') {
+      this.server.local.emit('market:listed', withoutType(update));
+    }
   }
 }

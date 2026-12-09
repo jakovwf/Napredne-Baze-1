@@ -29,7 +29,7 @@ import { WalletStore } from '../../market/wallet.store';
 import { MarketLayer } from '../../market/market-layer/market-layer';
 import { MarketPanel } from '../../market/market-panel/market-panel';
 import { MarketStore } from '../../market/market.store';
-import { formatDuration, ownerAt } from '../../market/market-logic';
+import { formatDuration, ownerAt, pixelKey } from '../../market/market-logic';
 import { formatRemaining, remainingMs, zoneAt } from '../../zones/zone-logic';
 import type { Zone } from '@pixelboard/shared';
 import type { Rect } from '../../zones/zone-logic';
@@ -92,8 +92,13 @@ export class CanvasPage {
   protected readonly hoverOwner = computed(() => {
     const h = this.hover();
     const owner = h ? ownerAt(this.market.owned(), h.x, h.y, Date.now()) : undefined;
+    const listed = h ? this.market.listings()[pixelKey(h.x, h.y)] : undefined;
     return owner
-      ? { name: owner.ownerName, left: formatDuration(owner.expiresAt - Date.now()) }
+      ? {
+          name: owner.ownerName,
+          left: formatDuration(owner.expiresAt - Date.now()),
+          price: listed?.price ?? null,
+        }
       : null;
   });
 

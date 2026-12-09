@@ -1,4 +1,10 @@
-import type { OwnedPixel, PixelsPurchasedPayload } from '@pixelboard/shared';
+import type {
+  ListedPixel,
+  OwnedPixel,
+  PixelRect,
+  PixelsListedPayload,
+  PixelsPurchasedPayload,
+} from '@pixelboard/shared';
 
 /** kupljeni pikseli po ključu "x:y" (isti oblik kao polje u Redis hash-u pixels:owners) */
 export type OwnedMap = Record<string, OwnedPixel>;
@@ -76,4 +82,104 @@ export function formatDuration(ms: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
+/** pikseli na prodaju po ključu "x:y" */
+export type ListingMap = Record<string, ListedPixel>;
+
+export function toListingMap(list: readonly ListedPixel[]): ListingMap {
+  const map: ListingMap = {};
+  for (const l of list) map[pixelKey(l.x, l.y)] = l;
+  return map;
+}
+
+/** ključevi svih piksela pravougaonika */
+function keysOf(rect: PixelRect): string[] {
+  const keys: string[] = [];
+  for (let y = rect.y1; y <= rect.y2; y++) {
+    for (let x = rect.x1; x <= rect.x2; x++) keys.push(pixelKey(x, y));
+  }
+  return keys;
+}
+
+/**
+ * oglas ili skidanje oglasa za pravougaonik. oglas se upisuje samo za piksele koje klijent zna kao
+ * prodavčeve (istek oglasa je istek vlasništva), a cena null briše oglase iz pravougaonika.
+ */
+export function applyListed(
+  listings: ListingMap,
+  owned: OwnedMap,
+  p: PixelsListedPayload,
+): ListingMap {
+  const next = { ...listings };
+  for (const key of keysOf(p)) {
+    const pixel = owned[key];
+    if (p.price === null) delete next[key];
+    else if (pixel && pixel.ownerId === p.sellerId) {
+      next[key] = {
+        x: pixel.x,
+        y: pixel.y,
+        price: p.price,
+        sellerId: p.sellerId,
+        sellerName: p.sellerName,
+        expiresAt: pixel.expiresAt,
+      };
+    }
+  }
+  return next;
+}
+
+/** kupovina briše oglase za sve piksele pravougaonika (prodati ili zaostali) */
+export function dropListingsIn(listings: ListingMap, rect: PixelRect): ListingMap {
+  let next = listings;
+  for (const key of keysOf(rect)) {
+    if (key in next) {
+      if (next === listings) next = { ...listings };
+      delete next[key];
+    }
+  }
+  return next;
+}
+
+/** isti objekat kad nijedan oglas nije istekao (oglas važi koliko vlasništvo) */
+export function dropExpiredListings(listings: ListingMap, now: number): ListingMap {
+  let changed = false;
+  const next: ListingMap = {};
+  for (const [key, l] of Object.entries(listings)) {
+    if (l.expiresAt > now) next[key] = l;
+    else changed = true;
+  }
+  return changed ? next : listings;
+}
+
+/** šta se nalazi u izboru: moji pikseli, tuđi na prodaju, tuđi koji nisu na prodaju, slobodni */
+export interface SelectionSummary {
+  mine: number;
+  /** tuđi pikseli na prodaju */
+  listed: number;
+  /** tuđi pikseli koji se ne mogu kupiti */
+  locked: number;
+  free: number;
+  /** zbir cena oglasa tuđih piksela na prodaju */
+  listedTotal: number;
+}
+
+export function summarizeSelection(
+  rect: PixelRect,
+  owned: OwnedMap,
+  listings: ListingMap,
+  userId: string | undefined,
+  now: number,
+): SelectionSummary {
+  const out: SelectionSummary = { mine: 0, listed: 0, locked: 0, free: 0, listedTotal: 0 };
+  for (const key of keysOf(rect)) {
+    const pixel = owned[key];
+    if (!pixel || pixel.expiresAt <= now) out.free++;
+    else if (pixel.ownerId === userId) out.mine++;
+    else if (listings[key]) {
+      out.listed++;
+      out.listedTotal += listings[key].price;
+    } else out.locked++;
+  }
+  return out;
 }

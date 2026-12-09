@@ -54,9 +54,10 @@ export class MarketStateService {
       value: string;
       uid: string;
       expiresAt: number;
+      purchasedAt: number;
     }[] = [];
     for await (const r of this.rows(
-      'SELECT x, y, owner_id, owner_name, expires_at FROM pixel_ownership_active WHERE scope = ?',
+      'SELECT x, y, owner_id, owner_name, purchased_at, expires_at FROM pixel_ownership_active WHERE scope = ?',
       [WALLET_SCOPE],
     )) {
       const expiresAt = (r['expires_at'] as Date).getTime();
@@ -71,7 +72,27 @@ export class MarketStateService {
         ),
         uid,
         expiresAt,
+        purchasedAt: (r['purchased_at'] as Date).getTime(),
       });
+    }
+
+    // oglasi: važi samo oglas čiji je autor i dalje vlasnik i koji je mlađi od vlasništva
+    // (kupovina ne briše red u Cassandri, a u Redisu je oglas tada već bio obrisan)
+    const ownerOf = new Map(owned.map((o) => [o.field, o]));
+    const listings: Record<string, number> = {};
+    for await (const r of this.rows(
+      'SELECT x, y, seller_id, price, listed_at FROM pixel_listings_active WHERE scope = ?',
+      [WALLET_SCOPE],
+    )) {
+      const field = ownerField(r['x'] as number, r['y'] as number);
+      const owner = ownerOf.get(field);
+      if (
+        owner &&
+        owner.uid === String(r['seller_id']) &&
+        (r['listed_at'] as Date).getTime() >= owner.purchasedAt
+      ) {
+        listings[field] = Number(r['price']);
+      }
     }
 
     // sve ili ništa: oznaka "učitano" ide u istoj transakciji kao i podaci
@@ -97,6 +118,9 @@ export class MarketStateService {
         )
         .zadd(RedisKeys.userPixels(o.uid), o.expiresAt, o.field);
     }
+    for (const [field, price] of Object.entries(listings)) {
+      multi.zadd(RedisKeys.marketListings(), price, field);
+    }
     multi.set(RedisKeys.marketLoaded(), '1');
     const results = (await multi.exec()) ?? [];
     // pojedinačna komanda u MULTI-ju može da padne a da exec ipak uspe (npr. Redis stariji od
@@ -109,7 +133,7 @@ export class MarketStateService {
     }
 
     this.logger.log(
-      `učitano iz Cassandre: stanja kredita ${Object.keys(wallets).length}, heat ćelija ${Object.keys(heat).length}, kupljenih piksela ${owned.length}`,
+      `učitano iz Cassandre: stanja kredita ${Object.keys(wallets).length}, heat ćelija ${Object.keys(heat).length}, kupljenih piksela ${owned.length}, oglasa ${Object.keys(listings).length}`,
     );
   }
 

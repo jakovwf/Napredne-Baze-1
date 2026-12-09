@@ -10,11 +10,14 @@ import {
 import { MARKET_MAX_PIXELS_PER_PURCHASE, rectArea } from '@pixelboard/shared';
 import { AuthStore } from '../../core/auth/auth.store';
 import { CanvasService } from '../../canvas/canvas';
+import { pixelKey, summarizeSelection } from '../market-logic';
 import { MarketStore } from '../market.store';
 
 /** boje označenih piksela: moji i tuđi (deli ih i legenda u panelu) */
 export const MINE_FILL = 'rgba(124, 77, 255, 0.5)';
 export const OTHERS_FILL = 'rgba(255, 193, 7, 0.45)';
+/** piksel na prodaju (svoj ili tuđ) */
+export const LISTED_FILL = 'rgba(0, 200, 83, 0.6)';
 
 /**
  * kupljeni pikseli i izbor za kupovinu, preko platna. stoji unutar stage-a CanvasView-a, pa su
@@ -35,11 +38,24 @@ export class MarketLayer {
   private readonly overlay = viewChild<ElementRef<HTMLCanvasElement>>('overlay');
   protected readonly size = this.canvas.size;
 
-  /** izbor je neupotrebljiv: prevelik ili sadrži kupljen piksel */
+  /**
+   * izbor je neupotrebljiv: prevelik, za kupovinu sadrži svoj ili tuđi piksel koji nije na
+   * prodaji, a za prodaju sadrži piksel koji nije moj
+   */
   protected readonly invalid = computed(() => {
     const s = this.market.selection();
     if (!s) return false;
-    return rectArea(s) > MARKET_MAX_PIXELS_PER_PURCHASE || this.market.quote()?.available === false;
+    const area = rectArea(s);
+    if (area > MARKET_MAX_PIXELS_PER_PURCHASE) return true;
+    const sum = summarizeSelection(
+      s,
+      this.market.owned(),
+      this.market.listings(),
+      this.auth.user()?.id,
+      Date.now(),
+    );
+    if (this.market.mode() === 'sell') return sum.mine !== area;
+    return sum.mine > 0 || sum.locked > 0 || this.market.quote()?.available === false;
   });
 
   constructor() {
@@ -48,6 +64,7 @@ export class MarketLayer {
       const el = this.overlay()?.nativeElement;
       const size = this.size();
       const owned = this.market.owned();
+      const listings = this.market.listings();
       const me = this.auth.user()?.id;
       if (!el || !size) return;
       // promena dimenzija briše sadržaj, što je ovde i cilj
@@ -56,7 +73,11 @@ export class MarketLayer {
       const ctx = el.getContext('2d');
       if (!ctx) return;
       for (const p of Object.values(owned)) {
-        ctx.fillStyle = p.ownerId === me ? MINE_FILL : OTHERS_FILL;
+        ctx.fillStyle = listings[pixelKey(p.x, p.y)]
+          ? LISTED_FILL
+          : p.ownerId === me
+            ? MINE_FILL
+            : OTHERS_FILL;
         ctx.fillRect(p.x, p.y, 1, 1);
       }
     });

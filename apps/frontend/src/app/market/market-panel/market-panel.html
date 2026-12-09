@@ -1,34 +1,89 @@
 <div class="market-panel">
-  @if (market.selecting()) {
+  @if (market.selecting() && market.mode() === 'buy') {
     <span class="hint" role="status">
       @if (size(); as s) {
         <span [class.bad]="tooLarge()">{{ s.w }} × {{ s.h }} = {{ s.area }} px</span>
         @if (tooLarge()) {
           &nbsp;<span class="bad">(najviše {{ maxPixels }})</span>
-        } @else if (market.quote(); as q) {
-          · <strong>{{ q.total }} kr</strong>
-          @if (!q.available && q.taken) {
-            · <span class="bad">({{ q.taken.x }}, {{ q.taken.y }}) je već kupljen</span>
-          } @else if (!affordable()) {
-            · <span class="bad">nemaš dovoljno kredita</span>
+        } @else if (summary(); as sum) {
+          @if (sum.mine > 0) {
+            · <span class="bad">u izboru su tvoji pikseli</span>
+          } @else if (sum.locked > 0) {
+            · <span class="bad">{{ sum.locked }} piksela je tuđe i nije na prodaju</span>
+          } @else if (market.quote(); as q) {
+            · <strong>{{ q.total }} kr</strong>
+            @if (q.fromUsers > 0) {
+              <span class="muted">({{ q.fromUsers }} od korisnika)</span>
+            }
+            @if (!affordable()) {
+              · <span class="bad">nemaš dovoljno kredita</span>
+            }
+          } @else {
+            · cena…
           }
-        } @else {
-          · cena…
         }
       } @else {
-        Prevuci po platnu da izabereš piksele (do {{ maxPixels }})
+        Prevuci po platnu da izabereš piksele (do {{ maxPixels }}); zeleni su na prodaji
       }
     </span>
 
     <button mat-flat-button type="button" [disabled]="!canBuy()" (click)="buy()">Kupi</button>
     <button mat-button type="button" (click)="market.cancelSelecting()">Otkaži</button>
+  } @else if (market.selecting()) {
+    <span class="hint" role="status">
+      @if (size(); as s) {
+        <span [class.bad]="tooLarge()">{{ s.w }} × {{ s.h }} = {{ s.area }} px</span>
+        @if (tooLarge()) {
+          &nbsp;<span class="bad">(najviše {{ maxPixels }})</span>
+        } @else if (!allMine()) {
+          · <span class="bad">u izboru su samo tvoji pikseli</span>
+        }
+      } @else {
+        Prevuci po tvojim (ljubičastim) pikselima da ih staviš na prodaju
+      }
+    </span>
+
+    <label class="price">
+      Cena po pikselu
+      <input
+        type="number"
+        inputmode="numeric"
+        [min]="priceMin"
+        [max]="priceMax"
+        step="1"
+        [value]="price()"
+        [class.bad-input]="!priceValid()"
+        (input)="setPrice($event)"
+        aria-label="Cena po pikselu u kreditima"
+      />
+      kr
+    </label>
+
+    <button mat-flat-button type="button" [disabled]="!canList()" (click)="list()">Prodaj</button>
+    <button mat-stroked-button type="button" [disabled]="!canUnlist()" (click)="unlist()">
+      Skini sa prodaje
+    </button>
+    <button mat-button type="button" (click)="market.cancelSelecting()">Otkaži</button>
   } @else {
-    <button mat-stroked-button type="button" (click)="market.startSelecting()">
+    <button mat-stroked-button type="button" (click)="market.startSelecting('buy')">
       Kupi piksele
+    </button>
+    <button
+      mat-stroked-button
+      type="button"
+      [disabled]="myCount() === 0"
+      (click)="market.startSelecting('sell')"
+    >
+      Prodaj piksele
     </button>
     @if (myCount() > 0) {
       <span class="hint">
-        <span class="swatch" [style.background]="mineFill"></span> Tvojih piksela: {{ myCount() }}
+        <span class="swatch" [style.background]="mineFill"></span> Tvojih piksela:
+        {{ myCount() }}
+        @if (myListedCount() > 0) {
+          · <span class="swatch" [style.background]="listedFill"></span> na prodaji:
+          {{ myListedCount() }}
+        }
       </span>
     }
   }

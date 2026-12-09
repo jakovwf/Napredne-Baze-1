@@ -106,6 +106,7 @@ describe('kupovina piksela (integration)', () => {
     config = app.get<AppConfig>(APP_CONFIG);
     // ostaci prethodnih pokretanja bi se vratili u Redis pri oporavku
     await cassandra.execute('TRUNCATE pixel_ownership_active');
+    await cassandra.execute('TRUNCATE pixel_listings_active');
   });
 
   beforeEach(async () => {
@@ -118,6 +119,7 @@ describe('kupovina piksela (integration)', () => {
 
   afterAll(async () => {
     await cassandra.execute('TRUNCATE pixel_ownership_active');
+    await cassandra.execute('TRUNCATE pixel_listings_active');
     await flushTestDb(redis.client);
     await app.close();
   });
@@ -170,7 +172,12 @@ describe('kupovina piksela (integration)', () => {
     const q = await market.quote(rect(8, 0, 11, 0));
     expect(q).toEqual({
       ok: true,
-      quote: { pixels: 4, total: 2 * 20 + 2 * 110, available: true },
+      quote: {
+        pixels: 4,
+        total: 2 * 20 + 2 * 110,
+        available: true,
+        fromUsers: 0,
+      },
     });
 
     const res = await buyOk(user(), rect(8, 0, 11, 0));
@@ -509,7 +516,12 @@ describe('kupovina piksela (integration)', () => {
     const quote = await http()
       .get('/api/market/quote?x1=40&y1=10&x2=41&y2=10')
       .expect(200);
-    expect(quote.body).toEqual({ pixels: 2, total: 20, available: true });
+    expect(quote.body).toEqual({
+      pixels: 2,
+      total: 20,
+      available: true,
+      fromUsers: 0,
+    });
 
     const bought = await http()
       .post('/api/market/buy')
@@ -537,5 +549,429 @@ describe('kupovina piksela (integration)', () => {
       'DELETE FROM users_by_username WHERE username_lower = ?',
       [username],
     );
+  });
+  // ---- prodaja između korisnika ----
+
+  const listingOf = (field: string) =>
+    redis.client.zscore(RedisKeys.marketListings(), field);
+
+  /** stavljanje na prodaju koje mora da uspe */
+  async function listOk(
+    u: ReturnType<typeof user>,
+    r: ReturnType<typeof rect>,
+    price: number,
+  ) {
+    const res = await market.list(u, r, price);
+    if (!res.ok) throw new Error(`oglas nije uspeo: ${res.error}`);
+    return res;
+  }
+
+  /** ručno pokrenut persister događaja: upisuje sve što je u stream:events */
+  async function persistEvents(): Promise<void> {
+    const entries = (await redis.client.xrange(
+      RedisKeys.streamEvents(),
+      '-',
+      '+',
+    )) as StreamEntry[];
+    const persister = new EventsPersisterService(redis, cassandra, config);
+    persister.consumer = `t-${randomUUID().slice(0, 6)}`;
+    await persister.ensureGroup();
+    await persister.processEntries(entries);
+  }
+
+  it('oglas: samo vlasnik sme da prodaje, cena je ograničena, skidanje briše oglas', async () => {
+    const seller = user();
+    const other = user();
+    await buyOk(seller, rect(3, 3, 4, 3));
+
+    // tuđ i slobodan piksel se ne prodaju
+    expect(await market.list(other, rect(3, 3), 50)).toEqual({
+      ok: false,
+      error: 'NOT_OWNER',
+      x: 3,
+      y: 3,
+    });
+    expect(await market.list(seller, rect(3, 3, 5, 3), 50)).toMatchObject({
+      ok: false,
+      error: 'NOT_OWNER',
+      x: 5,
+    });
+    expect(await redis.client.zcard(RedisKeys.marketListings())).toBe(0);
+    // cena i admin
+    expect(await market.list(seller, rect(3, 3), 0)).toMatchObject({
+      error: 'INVALID_PRICE',
+    });
+    expect(await market.list(seller, rect(3, 3), 1001)).toMatchObject({
+      error: 'INVALID_PRICE',
+    });
+    expect(await market.list(seller, rect(3, 3), 2.5)).toMatchObject({
+      error: 'INVALID_PRICE',
+    });
+    expect(await market.list(user('admin'), rect(3, 3), 5)).toMatchObject({
+      error: 'ADMIN',
+    });
+
+    await listOk(seller, rect(3, 3, 4, 3), 50);
+    expect(await listingOf('3:3')).toBe('50');
+    // ponovni oglas menja cenu
+    await listOk(seller, rect(4, 3), 70);
+    const listed = await market.listings();
+    expect(listed).toEqual([
+      expect.objectContaining({ x: 3, y: 3, price: 50, sellerId: seller.id }),
+      expect.objectContaining({
+        x: 4,
+        y: 3,
+        price: 70,
+        sellerName: seller.username,
+      }),
+    ]);
+
+    // tuđ pokušaj skidanja ne menja ništa
+    expect(await market.unlist(other, rect(3, 3))).toMatchObject({
+      error: 'NOT_OWNER',
+    });
+    expect(await market.unlist(seller, rect(3, 3, 4, 3))).toEqual({
+      ok: true,
+      pixels: 2,
+    });
+    expect(await market.listings()).toEqual([]);
+  });
+
+  it('kupovina od korisnika: kupac plaća cenu oglasa, prodavac dobija novac, vlasnik se menja', async () => {
+    const seller = user();
+    const buyer = user();
+    await buyOk(seller, rect(10, 10, 11, 10)); // 2 x 10 = 20, ostaje 480
+    await listOk(seller, rect(10, 10, 11, 10), 50);
+
+    const quote = await market.quote(rect(10, 10, 11, 10));
+    expect(quote).toEqual({
+      ok: true,
+      quote: { pixels: 2, total: 100, available: true, fromUsers: 2 },
+    });
+
+    const before = Date.now();
+    const res = await buyOk(buyer, rect(10, 10, 11, 10), 100);
+    expect(res).toMatchObject({
+      pixels: 2,
+      total: 100,
+      balance: 400,
+      fromUsers: 2,
+    });
+    expect(await balanceOf(buyer.id)).toBe('400');
+    expect(await balanceOf(seller.id)).toBe('580'); // 480 + 100
+    // kupac dobija ceo novi period
+    expect(res.expiresAt).toBeGreaterThanOrEqual(
+      before + config.market.ownershipMs,
+    );
+    expect(await redis.client.hget(RedisKeys.pixelOwners(), '10:10')).toBe(
+      `${buyer.id}|${res.expiresAt}|${buyer.username}`,
+    );
+    expect(await fieldExpiry('11:10')).toBe(res.expiresAt);
+    // spiskovi piksela i oglasi
+    expect(await redis.client.zcard(RedisKeys.userPixels(seller.id))).toBe(0);
+    expect(await redis.client.zcard(RedisKeys.userPixels(buyer.id))).toBe(2);
+    expect(await redis.client.zcard(RedisKeys.marketListings())).toBe(0);
+    expect(await market.listings()).toEqual([]);
+
+    // prodavac više ne boji, kupac boji
+    expect(await canvas.placePixel(seller, 10, 10, 3)).toMatchObject({
+      error: 'PIXEL_OWNED',
+      ownerName: buyer.username,
+    });
+    expect((await canvas.placePixel(buyer, 10, 10, 3)).ok).toBe(true);
+    // novi vlasnik ne može da kupi svoj piksel (nije na oglasu)
+    expect(await market.buy(buyer, rect(10, 10), 1000)).toMatchObject({
+      error: 'TAKEN',
+    });
+  });
+
+  it('mešovita kupovina: slobodni pikseli po heat ceni, oglasi po ceni oglasa; sve ili ništa', async () => {
+    await setHeat('0:0', 100); // 20 po slobodnom pikselu
+    const seller = user();
+    const buyer = user();
+    await buyOk(seller, rect(1, 1)); // 20, ostaje 480
+    await listOk(seller, rect(1, 1), 35);
+
+    // (0,1) je slobodan, (1,1) je oglas, (2,1) je slobodan: 20 + 35 + 20
+    const quote = await market.quote(rect(0, 1, 2, 1));
+    expect(quote).toMatchObject({
+      ok: true,
+      quote: { pixels: 3, total: 75, available: true, fromUsers: 1 },
+    });
+    // cena oglasa porasla pre kupovine
+    await listOk(seller, rect(1, 1), 40);
+    expect(await market.buy(buyer, rect(0, 1, 2, 1), 75)).toEqual({
+      ok: false,
+      error: 'PRICE_CHANGED',
+      total: 80,
+    });
+    expect(await balanceOf(buyer.id)).toBeNull();
+    expect(await redis.client.hget(RedisKeys.pixelOwners(), '0:1')).toBeNull();
+
+    const res = await buyOk(buyer, rect(0, 1, 2, 1), 80);
+    expect(res).toMatchObject({ total: 80, balance: 420, fromUsers: 1 });
+    expect(await balanceOf(seller.id)).toBe('520'); // 480 + 40
+
+    // neprodavan tuđ piksel u pravougaoniku odbija sve
+    const other = user();
+    await buyOk(other, rect(20, 20));
+    expect(await market.buy(buyer, rect(19, 20, 20, 20), 1000)).toEqual({
+      ok: false,
+      error: 'TAKEN',
+      x: 20,
+      y: 20,
+    });
+    expect(
+      await redis.client.hget(RedisKeys.pixelOwners(), '19:20'),
+    ).toBeNull();
+  });
+
+  it('više prodavaca u jednoj kupovini: svaki dobija svoj iznos', async () => {
+    const a = user();
+    const b = user();
+    const buyer = user();
+    await buyOk(a, rect(5, 5)); // a: 490
+    await buyOk(b, rect(6, 5, 7, 5)); // b: 480
+    await listOk(a, rect(5, 5), 30);
+    await listOk(b, rect(6, 5, 7, 5), 25);
+
+    const res = await buyOk(buyer, rect(5, 5, 7, 5), 1000); // 30 + 25 + 25
+    expect(res).toMatchObject({ total: 80, balance: 420, fromUsers: 3 });
+    expect(await balanceOf(a.id)).toBe('520');
+    expect(await balanceOf(b.id)).toBe('530');
+    expect(await redis.client.zcard(RedisKeys.userPixels(buyer.id))).toBe(3);
+  });
+
+  it('oglas ne važi posle kupovine ni posle isteka vlasništva', async () => {
+    const seller = user();
+    await buyOk(seller, rect(8, 8));
+    await listOk(seller, rect(8, 8), 99);
+
+    // istek: polje nestaje, oglas zaostaje u ZSET-u, ali se ne vidi
+    await redis.client.call(
+      'HPEXPIREAT',
+      RedisKeys.pixelOwners(),
+      Date.now() + 100,
+      'FIELDS',
+      '1',
+      '8:8',
+    );
+    await sleep(300);
+    expect(await listingOf('8:8')).toBe('99');
+    expect(await market.listings()).toEqual([]);
+
+    // slobodan piksel se kupuje od sistema po heat ceni, a zaostali oglas se briše
+    const buyer = user();
+    expect(await buyOk(buyer, rect(8, 8))).toMatchObject({
+      total: 10,
+      fromUsers: 0,
+    });
+    expect(await listingOf('8:8')).toBeNull();
+  });
+
+  it('50 istovremenih kupovina istog oglasa: tačno jedna uspeva, prodavac dobija novac jednom', async () => {
+    const seller = user();
+    await buyOk(seller, rect(12, 12)); // 490
+    await listOk(seller, rect(12, 12), 60);
+    const buyers = Array.from({ length: 50 }, () => user());
+    const results = await Promise.all(
+      buyers.map((b) => market.buy(b, rect(12, 12), 60)),
+    );
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.filter((r) => !r.ok && r.error === 'TAKEN')).toHaveLength(
+      49,
+    );
+    expect(await balanceOf(seller.id)).toBe('550'); // 490 + 60, ne više
+  });
+
+  it('upis u Cassandru i obnova: prodaja, krediti oba korisnika i oglasi; kupljen piksel nema oglas', async () => {
+    const seller = user();
+    const buyer = user();
+    await buyOk(seller, rect(1, 1, 3, 1)); // 3 x 10, ostaje 470
+    await listOk(seller, rect(1, 1, 3, 1), 20);
+    await buyOk(buyer, rect(1, 1), 20); // kupuje (1,1); (2,1) i (3,1) ostaju na oglasu
+    await persistEvents();
+
+    // istorija oba korisnika
+    expect(await market.ledger(seller.id)).toEqual([
+      expect.objectContaining({
+        kind: 'sale',
+        amount: 20,
+        balanceAfter: 490,
+        details: `prodato 1 kom, kupac ${buyer.username}`,
+      }),
+      expect.objectContaining({ kind: 'purchase', amount: -30 }),
+    ]);
+    expect(await market.ledger(buyer.id)).toEqual([
+      expect.objectContaining({
+        kind: 'purchase',
+        amount: -20,
+        balanceAfter: 480,
+      }),
+    ]);
+
+    await flushTestDb(redis.client);
+    await recovery.ensureReady();
+
+    expect(await balanceOf(seller.id)).toBe('490');
+    expect(await balanceOf(buyer.id)).toBe('480');
+    // novi vlasnik (1,1) je kupac, prodavac zadržava ostala dva
+    expect(
+      (await redis.client.hget(RedisKeys.pixelOwners(), '1:1'))?.split('|')[0],
+    ).toBe(buyer.id);
+    expect(
+      (await redis.client.hget(RedisKeys.pixelOwners(), '2:1'))?.split('|')[0],
+    ).toBe(seller.id);
+    // oglasi: prodat piksel nema oglas (red u Cassandri je zastareo), preostala dva imaju
+    expect(await listingOf('1:1')).toBeNull();
+    expect(await listingOf('2:1')).toBe('20');
+    expect(await listingOf('3:1')).toBe('20');
+    expect((await market.listings()).map((l) => `${l.x}:${l.y}`)).toEqual([
+      '2:1',
+      '3:1',
+    ]);
+
+    // skidanje sa prodaje se takođe pamti
+    await listOk(seller, rect(2, 1), 0 + 1);
+    expect(await market.unlist(seller, rect(3, 1))).toMatchObject({ ok: true });
+    await persistEvents();
+    await flushTestDb(redis.client);
+    await recovery.ensureReady();
+    expect(await listingOf('3:1')).toBeNull();
+    expect(await listingOf('2:1')).toBe('1');
+
+    await cassandra.execute('TRUNCATE pixel_ownership_active');
+    await cassandra.execute('TRUNCATE pixel_listings_active');
+    for (const u of [seller, buyer]) {
+      await cassandra.execute(
+        'DELETE FROM credit_ledger_by_user WHERE user_id = ?',
+        [u.id],
+      );
+      await cassandra.execute(
+        "DELETE FROM wallets WHERE scope = 'main' AND user_id = ?",
+        [u.id],
+      );
+    }
+  });
+
+  it('oglas iz Cassandre ne vraća se posle ponovne kupovine istog piksela od sistema', async () => {
+    const seller = user();
+    await buyOk(seller, rect(15, 15));
+    await listOk(seller, rect(15, 15), 40);
+    await persistEvents();
+
+    // vlasništvo ističe, pa ga isti korisnik ponovo kupuje od sistema (oglas se briše u Redisu)
+    await redis.client.hdel(RedisKeys.pixelOwners(), '15:15');
+    await sleep(5);
+    await buyOk(seller, rect(15, 15));
+    expect(await listingOf('15:15')).toBeNull();
+    await persistEvents();
+
+    await flushTestDb(redis.client);
+    await recovery.ensureReady();
+    expect(await listingOf('15:15')).toBeNull(); // listed_at je stariji od purchased_at
+
+    await cassandra.execute('TRUNCATE pixel_ownership_active');
+    await cassandra.execute('TRUNCATE pixel_listings_active');
+    await cassandra.execute(
+      'DELETE FROM credit_ledger_by_user WHERE user_id = ?',
+      [seller.id],
+    );
+    await cassandra.execute(
+      "DELETE FROM wallets WHERE scope = 'main' AND user_id = ?",
+      [seller.id],
+    );
+  });
+
+  it('REST: oglas i skidanje traže prijavu i vlasništvo; listings je javan', async () => {
+    const http = () => request(app.getHttpServer() as App);
+    const login = async () => {
+      const username = `m_${randomBytes(5).toString('hex')}`;
+      await http()
+        .post('/api/auth/register')
+        .send({ username, password: 'password-123' })
+        .expect(201);
+      const res = await http()
+        .post('/api/auth/login')
+        .send({ username, password: 'password-123' })
+        .expect(200);
+      return {
+        username,
+        cookie: (res.headers['set-cookie'] as unknown as string[])[0].split(
+          ';',
+        )[0],
+      };
+    };
+    const seller = await login();
+    const buyer = await login();
+    const one = { x1: 50, y1: 5, x2: 50, y2: 5 };
+
+    await http()
+      .post('/api/market/list')
+      .send({ ...one, price: 30 })
+      .expect(401);
+    await http()
+      .post('/api/market/buy')
+      .set('Cookie', seller.cookie)
+      .send({ ...one, maxTotal: 10 })
+      .expect(201);
+    // tuđ piksel i neispravna cena
+    await http()
+      .post('/api/market/list')
+      .set('Cookie', buyer.cookie)
+      .send({ ...one, price: 30 })
+      .expect(409)
+      .expect((r) =>
+        expect(r.body).toMatchObject({ code: 'NOT_OWNER', x: 50, y: 5 }),
+      );
+    await http()
+      .post('/api/market/list')
+      .set('Cookie', seller.cookie)
+      .send({ ...one, price: 5000 })
+      .expect(400);
+
+    await http()
+      .post('/api/market/list')
+      .set('Cookie', seller.cookie)
+      .send({ ...one, price: 30 })
+      .expect(200)
+      .expect({ pixels: 1 });
+    const listings = await http().get('/api/market/listings').expect(200);
+    expect(listings.body).toEqual([
+      expect.objectContaining({
+        x: 50,
+        y: 5,
+        price: 30,
+        sellerName: seller.username,
+      }),
+    ]);
+
+    const bought = await http()
+      .post('/api/market/buy')
+      .set('Cookie', buyer.cookie)
+      .send({ ...one, maxTotal: 30 })
+      .expect(201);
+    expect(bought.body).toMatchObject({
+      total: 30,
+      balance: 470,
+      fromUsers: 1,
+    });
+    await http()
+      .post('/api/market/unlist')
+      .set('Cookie', seller.cookie)
+      .send(one)
+      .expect(409); // više nije njegov
+    const wallet = await http()
+      .get('/api/wallet')
+      .set('Cookie', seller.cookie)
+      .expect(200);
+    expect(wallet.body).toEqual({ balance: 520 }); // 490 + 30
+
+    for (const u of [seller, buyer]) {
+      await cassandra.execute(
+        'DELETE FROM users_by_username WHERE username_lower = ?',
+        [u.username],
+      );
+    }
   });
 });

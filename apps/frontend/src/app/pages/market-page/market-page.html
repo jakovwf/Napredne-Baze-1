@@ -1,0 +1,102 @@
+<section class="page">
+  <header class="head">
+    <h1>Tržište piksela</h1>
+    <a mat-button routerLink="/">Nazad na platno</a>
+  </header>
+
+  <h2>Na prodaju ({{ listings().length }})</h2>
+  <p class="note">
+    Korisnici prodaju svoje piksele po ceni koju sami odrede. Kupac dobija novi, pun period
+    vlasništva. Ostale piksele kupuješ na platnu.
+  </p>
+
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Piksel</th>
+          <th>Cena</th>
+          <th>Prodavac</th>
+          <th>Vlasništvo traje još</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (l of visible(); track l.x + ':' + l.y) {
+          <tr>
+            <td class="num">({{ l.x }}, {{ l.y }})</td>
+            <td class="num">{{ l.price }} kr</td>
+            <td>{{ l.sellerName }}</td>
+            <td class="num">{{ left(l) }}</td>
+            <td>
+              @if (isMine(l)) {
+                <span class="muted">tvoj oglas</span>
+              } @else if (canBuy()) {
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="buying() !== null"
+                  (click)="buy(l)"
+                >
+                  Kupi
+                </button>
+              }
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="5" class="empty">Trenutno nema piksela na prodaju.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  @if (listings().length > shown) {
+    <p class="muted">Prikazano je najjeftinijih {{ shown }}.</p>
+  }
+
+  @if (auth.status() === 'authenticated') {
+    <h2>Moji krediti</h2>
+    <p class="note">
+      Stanje:
+      <strong>{{ wallet.balance() ?? '…' }} kr</strong>. Zarada od poteza (+1) se ne beleži ovde.
+    </p>
+    @if (ledgerError()) {
+      <p class="error" role="alert">{{ ledgerError() }}</p>
+    }
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Vreme</th>
+            <th>Vrsta</th>
+            <th>Opis</th>
+            <th>Promena</th>
+            <th>Stanje</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of ledger(); track item.id + item.kind) {
+            <tr>
+              <td class="num">{{ item.createdAt | date: 'dd.MM.yyyy. HH:mm' }}</td>
+              <td>{{ kindLabel(item.kind) }}</td>
+              <td>{{ item.details }}</td>
+              <td class="num" [class.plus]="item.amount > 0" [class.minus]="item.amount < 0">
+                {{ item.amount > 0 ? '+' : '' }}{{ item.amount }}
+              </td>
+              <td class="num">{{ item.balanceAfter }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="empty">Još nema kupovina ni prodaja.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

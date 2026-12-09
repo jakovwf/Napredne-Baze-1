@@ -158,3 +158,17 @@ CREATE TABLE IF NOT EXISTS canvas_snapshots (
   data           blob,        -- celo platno, 1 bajt po pikselu (90 KB za 300x300)
   PRIMARY KEY ((scope), taken_at)
 ) WITH CLUSTERING ORDER BY (taken_at DESC);
+
+-- q13: piksel na prodaju (jedna particija). upisuje ga worker iz događaja oglasa, a skidanje
+-- ga briše. kupovina piksela ga ne briše: pri oporavku važi samo oglas čiji je autor i dalje
+-- vlasnik i koji je mlađi od vlasništva (listed_at >= purchased_at), ostali redovi se ignorišu
+CREATE TABLE IF NOT EXISTS pixel_listings_active (
+  scope       text,           -- 'main'
+  x           smallint,
+  y           smallint,
+  seller_id   uuid,
+  seller_name text,
+  price       int,            -- cena po pikselu
+  listed_at   timestamp,
+  PRIMARY KEY ((scope), x, y)
+);

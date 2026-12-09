@@ -110,7 +110,8 @@ Redosled prati prijavu tema. Putanje su relativne u odnosu na `apps/backend/src/
 | Live chat | Stream `chat:global` (`MAXLEN ~ 500`), rate limit Lua skriptom (`rl:chat:{uid}`) | `chat/chat.service.ts`, `redis/lua/rate_limit.lua` |
 | Red događaja ka trajnom skladištu | Stream-ovi `stream:moves` i `stream:events`, consumer grupa `persisters` (`XREADGROUP`, `XACK`, `XAUTOCLAIM`, `XTRIM MINID`) | `worker/persister/stream-persister.ts` |
 | Marketplace: krediti i heat | Hash `wallet:balances`, hash `heat:cells` (`HINCRBY` u istoj Lua skripti kao potez) | `redis/lua/place_pixel.lua`, `market/wallet.controller.ts` |
-| Marketplace: kupovina piksela | Atomična Lua skripta (cena iz heat-a, krediti, ograničenja); vlasništvo je hash `pixels:owners` sa istekom po polju (`HPEXPIREAT`, Redis 7.4) | `redis/lua/buy_pixels.lua`, `market/market.service.ts` |
+| Marketplace: kupovina piksela | Atomična Lua skripta (cena iz heat-a ili oglasa, krediti kupca i prodavaca, ograničenja); vlasništvo je hash `pixels:owners` sa istekom po polju (`HPEXPIREAT`, Redis 7.4) | `redis/lua/buy_pixels.lua`, `market/market.service.ts` |
+| Marketplace: oglasi | ZSET `market:listings` (score = cena po pikselu), atomično postavljanje i skidanje oglasa Lua skriptom, uživo preko Pub/Sub `market:updates` | `redis/lua/list_pixels.lua`, `market/market.gateway.ts` |
 | Registracija (zaštita) | Rate limit po IP adresi (`rl:register:{ip}`) | `auth/auth.controller.ts` |
 | Oporavak posle pada Redisa | Redis prima stanje vraćeno iz Cassandre; lock `lock:recovery`, status `canvas:status` | `canvas/recovery.service.ts` |
 
@@ -124,13 +125,13 @@ Redosled prati prijavu tema. Putanje su relativne u odnosu na `apps/backend/src/
 | Istorija poteza po pikselu | `pixel_history`: particija `(x, y)`, najnovije prvo, paging | `history/pixels.controller.ts` |
 | Replay kroz vreme | `moves_by_time`: satni bucket-i, tuple relacija `(placed_at, seq) > (?, ?)`, plus snapshot kao početna slika | `snapshot/moves-reader.service.ts`, `replay/replay.service.ts` |
 | Statistika i heatmap | Counter tabele `heatmap_total` (ćelije 10×10), `activity_by_hour`, `color_usage_daily` | `worker/persister/move-writer.ts`, `stats/stats.service.ts` |
-| Marketplace | `wallets` (stanje kredita, `USING TIMESTAMP`), `credit_ledger_by_user` (istorija), `pixel_ownership_active` (`USING TTL`) | `worker/persister/market-event.ts`, `market/market-state.service.ts` |
+| Marketplace | `wallets` (stanje kredita, `USING TIMESTAMP`), `credit_ledger_by_user` (istorija), `pixel_ownership_active` (`USING TTL`), `pixel_listings_active` (oglasi) | `worker/persister/market-event.ts`, `market/market-state.service.ts` |
 | Registracija, jedinstveno korisničko ime | `users_by_username` sa LWT `INSERT ... IF NOT EXISTS` | `auth/users.service.ts` |
 | Vraćanje platna posle pada Redisa | Najnoviji snapshot plus replay poteza iz `moves_by_time` posle `last_stream_id` | `canvas/recovery.service.ts` |
 
 Šema svih tabela je u `infra/cassandra/schema.cql`.
 
-## Marketplace piksela (faze 1, 2 i 3 urađene, ostalo je plan)
+## Marketplace piksela (faze 1 do 4 urađene, ostalo je dokumentacija i testovi)
 
 Korisnik virtuelnim kreditima (bez pravog novca) **privremeno** kupuje piksele, od sistema ili od drugog korisnika. Cena kod sistema zavisi od heatmape: što se u nekom delu platna više bojilo, to je skuplji.
 
@@ -157,10 +158,11 @@ Korisnik virtuelnim kreditima (bez pravog novca) **privremeno** kupuje piksele, 
 
 **Prodaja između korisnika**
 
-- Vlasnik postavlja oglas za jedan ili više svojih piksela i sam bira cenu po pikselu (1–10000). Može i da ga povuče.
-- Kupac plaća prodavcu, bez provizije.
-- Kupac dobija **preostalo** vreme vlasništva; prodaja ga ne produžava.
-- Oglas nestaje kad vlasništvo istekne. Sopstveni oglas se ne može kupiti.
+- Vlasnik stavlja jedan ili više svojih piksela (pravougaonik do 100) na prodaju i sam bira cenu po pikselu (1–1000). Može da je promeni ili da skine oglas.
+- Kupac ih kupuje istim dugmetom „Kupi piksele": u izboru mogu da budu slobodni pikseli (cena iz heat-a) i pikseli na prodaju (cena oglasa), kupovina je i dalje sve ili ništa. Pikseli koji nisu na prodaju blokiraju kupovinu, kao i svoji.
+- Kupac plaća prodavcu, bez provizije, i dobija **ceo novi period** vlasništva. Prodavac više ne može da boji piksel.
+- Oglas važi dok je autor vlasnik. Kupovina ga briše, a istekao piksel se više ne vidi na prodaji; ako ga neko kupi od sistema, zaostali oglas se briše.
+- Admin ne prodaje, jer ne poseduje piksele.
 
 ### Redis
 
@@ -170,12 +172,13 @@ Korisnik virtuelnim kreditima (bez pravog novca) **privremeno** kupuje piksele, 
 | Heat po ćeliji | Hash `heat:cells`, `HINCRBY` u `place_pixel.lua` |
 | Vlasnici piksela | Hash `pixels:owners`: polje `x:y`, vrednost `vlasnikId\|istekMs\|ime`; svako polje ističe samo (`HPEXPIREAT`, Redis 7.4), pa nema posla za scheduler |
 | Pikseli korisnika | ZSET `pixels:user:{uid}` (score = istek), za ograničenje od 500 piksela |
-| Oglasi (faza 4) | ZSET `market:listings` (score = cena, član = piksel); prodavac je trenutni vlasnik |
+| Oglasi | ZSET `market:listings` (score = cena po pikselu, član = `x:y`); prodavac je trenutni vlasnik piksela, pa se ne čuva posebno |
 | Kupovina | `redis/lua/buy_pixels.lua`: cena, stanje, ograničenja, skidanje kredita i upis vlasništva u jednom koraku |
 | Zaštita pri bojenju | `place_pixel.lua` čita `pixels:owners`: tuđ piksel vraća `PIXEL_OWNED`, vlasnika zona ne zaustavlja |
-| Red ka Cassandri | Postojeći `stream:events` (događaj `pixels_purchased`) i `stream:moves` |
+| Red ka Cassandri | Postojeći `stream:events` (događaji `pixels_purchased`, `pixels_sales`, `pixels_listed`) i `stream:moves` |
+| Uživo | Pub/Sub `market:updates` (`purchased` i `listed`); `market/market.gateway.ts` šalje klijentima `market:purchased` i `market:listed` |
 
-Atomičnost sprečava da dva korisnika kupe isti piksel ili da neko potroši više nego što ima. Pri kupovini od sistema briše se eventualni zaostali oglas za taj piksel.
+Atomičnost sprečava da dva korisnika kupe isti piksel ili da neko potroši više nego što ima. `buy_pixels.lua` u istom koraku prebacuje novac prodavcima, skida piksele sa njihovih spiskova i briše oglase za sve kupljene piksele (i prodate i zaostale). Skripta gradi ključ `pixels:user:{prodavac}` iz prefiksa, pa radi na jednoj Redis instanci, ali ne na Cluster-u.
 
 ### Cassandra
 
@@ -183,9 +186,10 @@ Atomičnost sprečava da dva korisnika kupe isti piksel ili da neko potroši vi�
 |---|---|---|
 | `credit_ledger_by_user` | `((user_id), created_at, tx_id)`, najnovije prvo | istorija kupovina i prodaja korisnika |
 | `wallets` | `((scope), user_id)` | stanje kredita, za oporavak |
-| `pixel_ownership_active` | `((scope), x, y)`, `USING TTL` | aktivna vlasništva i oglasi, za oporavak |
+| `pixel_ownership_active` | `((scope), x, y)`, `USING TTL` | aktivna vlasništva, za oporavak |
+| `pixel_listings_active` | `((scope), x, y)` | oglasi, za oporavak |
 
-Posle gubitka Redisa vraćaju se krediti, vlasništva, oglasi i heat (iz `heatmap_total`) pre nego što platno ponovo primi poteze.
+Posle gubitka Redisa vraćaju se krediti, vlasništva, oglasi i heat (iz `heatmap_total`) pre nego što platno ponovo primi poteze. Oglas iz Cassandre važi samo ako je njegov autor i dalje vlasnik i ako je mlađi od vlasništva (`listed_at >= purchased_at`); kupovina ne briše red, pa se zastareli redovi ignorišu, a prepisuju se sledećim oglasom na istom pikselu.
 
 ### Faze
 
@@ -199,7 +203,12 @@ Posle gubitka Redisa vraćaju se krediti, vlasništva, oglasi i heat (iz `heatma
    - kupljeni pikseli se crtaju preko platna na providnom `<canvas>` sloju (moji ljubičasto, tuđi žuto, `market/market-layer`), a prelazak mišem preko piksela pokazuje vlasnika i koliko mu još traje,
    - kupovina se javlja uživo: `buy_pixels.lua` radi `PUBLISH` na kanal `market:updates`, svaka api instanca ga šalje klijentima kao `market:purchased` (`market/market.gateway.ts`); klijent ponovo učitava `GET /api/market/owned` pri povezivanju i posle oporavka, a istek vlasništva uklanja sam (server ne šalje događaj za istek),
    - klijent ne dozvoljava bojenje tuđeg kupljenog piksela, a vlasnik sme da boji svoj piksel i u tuđoj zoni.
-4. Prodaja između korisnika i stranica tržišta.
+4. **Urađeno.** Prodaja između korisnika:
+   - `POST /api/market/list` (`{x1, y1, x2, y2, price}`) i `POST /api/market/unlist` (pravougaonik), oba za prijavljene; greške `NOT_OWNER`, `INVALID_PRICE` i ostale kao pri kupovini; `GET /api/market/listings` (javno, od najjeftinijeg),
+   - `GET /api/market/quote` i `POST /api/market/buy` sad razumeju oglase (`fromUsers` u odgovoru),
+   - worker upisuje oglase (`pixels_listed`) i prodaje (`pixels_sales`: stavka `sale` u istoriji i novo stanje prodavca) u Cassandru, a oporavak vraća oglase,
+   - na platnu: dugme „Prodaj piksele" (izbor svojih piksela i cena po pikselu, „Skini sa prodaje"), oglasi su zeleni, a hover pokazuje cenu; prodavcu se kredit osvežava kad mu neko kupi piksel,
+   - stranica `/market` (`pages/market-page`): oglasi sa dugmetom „Kupi" za pojedinačan piksel i istorija mojih kredita (kupovine i prodaje).
 5. Testovi i dopuna `docs/DEMO.md`.
 
 ### Poznata ograničenja
@@ -207,6 +216,8 @@ Posle gubitka Redisa vraćaju se krediti, vlasništva, oglasi i heat (iz `heatma
 - Heat se samo uvećava, pa cene kod sistema nikad ne padaju. Kasnije se može računati samo aktivnost iz poslednjih 24 h.
 - Cena može namerno da se napumpa bojenjem; cooldown to samo usporava.
 - Potezi i kupovine idu kroz dva različita stream-a. Ako Redis padne posle poteza koji je već upisan, a pre događaja kupovine koji je prethodio, stanje kredita je već umanjeno, a vlasništvo se ne vraća (nema ga u Cassandri). Prozor je reda veličine sekunde (lag workera).
+- Izmene oglasa i prodaje prolaze kroz isti stream kao i ostalo, pa važi isti prozor od oko sekunde kao gore: oglas postavljen neposredno pre pada Redisa može da se izgubi, a prodavac se ponovo postavlja.
+- Redovi u `pixel_listings_active` nemaju TTL: kupljen piksel zadržava zastareo red dok se ne prepiše (najviše jedan red po pikselu platna).
 - Traži Redis 7.4 ili noviji (`HPEXPIREAT`); stariji ne zna tu komandu pa kupovina ne radi.
 - Stanje kredita u Cassandri nosi vreme iz Redisa; ako se potez i kupovina dogode u istoj milisekundi, posle pada Redisa stanje može da odstupi za 1 kredit.
 - Brojači u Cassandri su približni, pa posle oporavka cene mogu malo da odstupe.

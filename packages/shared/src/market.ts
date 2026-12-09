@@ -1,4 +1,4 @@
-/** kupovina piksela od sistema; isti fajl koriste front i bek */
+/** tržište piksela (kupovina od sistema i između korisnika); isti fajl koriste front i bek */
 
 /** osnovna cena jednog piksela, bez doprinosa heatmape */
 export const MARKET_BASE_PRICE = 10;
@@ -8,6 +8,10 @@ export const MARKET_MAX_PIXELS_PER_PURCHASE = 100;
 export const MARKET_MAX_OWNED_PER_USER = 500;
 /** koliko minuta traje vlasništvo (bek ga čita iz MARKET_OWNERSHIP_MINUTES), 24 h */
 export const MARKET_OWNERSHIP_MINUTES_DEFAULT = 1440;
+
+/** najniža i najviša cena po pikselu koju vlasnik sme da traži na oglasu */
+export const MARKET_MIN_LISTING_PRICE = 1;
+export const MARKET_MAX_LISTING_PRICE = 1000;
 
 /**
  * cena jednog piksela kod sistema: `10 + floor(sqrt(potezi))`, gde su `potezi` broj poteza u
@@ -46,14 +50,34 @@ export interface PixelsPurchasedPayload extends PixelRect {
   expiresAt: number;
 }
 
+/** piksel na prodaju; prodavac je vlasnik piksela, a `expiresAt` je kraj njegovog vlasništva */
+export interface ListedPixel {
+  x: number;
+  y: number;
+  /** cena po pikselu */
+  price: number;
+  sellerId: string;
+  sellerName: string;
+  expiresAt: number;
+}
+
+/** događaj market:listed: pravougaonik je stavljen na prodaju po ceni, ili skinut (`price` null) */
+export interface PixelsListedPayload extends PixelRect {
+  sellerId: string;
+  sellerName: string;
+  price: number | null;
+}
+
 /** GET /api/market/quote: cena pravougaonika unapred, bez kupovine */
 export interface MarketQuoteResponse {
   pixels: number;
   /** ukupna cena po trenutnom heat-u */
   total: number;
-  /** false ako je bar jedan piksel već nečiji */
+  /** false ako je bar jedan piksel nečiji i nije na prodaji */
   available: boolean;
-  /** prvi zauzeti piksel, kad `available` nije true */
+  /** koliko od `pixels` se kupuje od drugih korisnika (po ceni oglasa) */
+  fromUsers: number;
+  /** prvi nedostupan piksel, kad `available` nije true */
   taken?: { x: number; y: number };
 }
 
@@ -70,6 +94,18 @@ export interface MarketBuyResponse {
   balance: number;
   /** kraj vlasništva, epoch ms */
   expiresAt: number;
+  /** koliko piksela je kupljeno od drugih korisnika */
+  fromUsers: number;
+}
+
+/** POST /api/market/list: stavlja svoje piksele na prodaju po ceni po pikselu */
+export interface MarketListRequest extends PixelRect {
+  price: number;
+}
+
+/** POST /api/market/unlist uzima samo pravougaonik */
+export interface MarketListResponse {
+  pixels: number;
 }
 
 export type MarketBuyError =
@@ -83,16 +119,25 @@ export type MarketBuyError =
   | "INSUFFICIENT_FUNDS"
   | "OWNED_LIMIT";
 
-/** telo greške za POST /api/market/buy; polja zavise od koda */
+/** greške stavljanja na prodaju i skidanja sa prodaje */
+export type MarketListError =
+  | "NOT_READY"
+  | "INVALID_RECT"
+  | "TOO_LARGE"
+  | "ADMIN"
+  | "INVALID_PRICE"
+  | "NOT_OWNER";
+
+/** telo greške za /api/market/buy, /list i /unlist; polja zavise od koda */
 export interface MarketErrorBody {
   statusCode: number;
-  code: MarketBuyError;
+  code: MarketBuyError | MarketListError;
   message: string;
   /** PRICE_CHANGED, INSUFFICIENT_FUNDS: stvarna ukupna cena */
   total?: number;
   /** INSUFFICIENT_FUNDS: koliko kupac ima */
   balance?: number;
-  /** TAKEN: prvi zauzeti piksel */
+  /** TAKEN, NOT_OWNER: prvi piksel zbog kog operacija ne prolazi */
   x?: number;
   y?: number;
   /** OWNED_LIMIT: koliko piksela kupac već ima */
@@ -104,7 +149,7 @@ export interface LedgerItem {
   id: string;
   /** epoch ms */
   createdAt: number;
-  /** 'purchase' (kupovina od sistema); kasnije i prodaja između korisnika */
+  /** 'purchase' (kupovina, od sistema ili korisnika) ili 'sale' (prodaja piksela korisniku) */
   kind: string;
   /** promena kredita, negativno za trošak */
   amount: number;

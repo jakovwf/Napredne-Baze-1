@@ -4,11 +4,16 @@ import { APP_CONFIG, type AppConfig } from '../../config/config';
 import { RedisKeys } from '../../redis/keys';
 import { RedisService } from '../../redis/redis.service';
 import {
+  LISTED_EVENT,
   PURCHASE_EVENT,
+  SALES_EVENT,
   fieldOf,
+  listedStatements,
+  parseListedEvent,
   parsePurchaseEvent,
+  parseSalesEvent,
   purchaseStatements,
-  type PurchaseEvent,
+  salesStatements,
 } from './market-event';
 import { executeAll, type Statement } from './move-writer';
 import {
@@ -27,7 +32,8 @@ import {
 /**
  * prebacuje događaje iz stream:events u Cassandru, istim obrascem kao potezi:
  * - zone (zone_locks_by_month, zone_locks_by_owner, zone_locks_active),
- * - kupovine piksela (credit_ledger_by_user, wallets, pixel_ownership_active).
+ * - kupovine, prodaje i oglasi piksela (credit_ledger_by_user, wallets, pixel_ownership_active,
+ *   pixel_listings_active).
  * svi upisi su idempotentni (bez brojača), pa se ceo batch ponavlja dok ne uspe.
  */
 @Injectable()
@@ -46,11 +52,20 @@ export class EventsPersisterService extends StreamPersister {
   protected async persist(entries: StreamEntry[]): Promise<boolean> {
     for (let attempt = 1; ; attempt++) {
       const events: ZoneEvent[] = [];
-      const purchases: { id: string; event: PurchaseEvent }[] = [];
+      // događaji tržišta: upiti se prave pri svakom pokušaju (TTL vlasništva je preostalo vreme)
+      const market: ((now: number) => Statement[])[] = [];
       for (const [id, fields] of entries) {
         try {
-          if (fieldOf(fields, 'type') === PURCHASE_EVENT) {
-            purchases.push({ id, event: parsePurchaseEvent(fields) });
+          const type = fieldOf(fields, 'type');
+          if (type === PURCHASE_EVENT) {
+            const event = parsePurchaseEvent(fields);
+            market.push((now) => purchaseStatements(event, id, now));
+          } else if (type === SALES_EVENT) {
+            const event = parseSalesEvent(fields);
+            market.push(() => salesStatements(event, id));
+          } else if (type === LISTED_EVENT) {
+            const event = parseListedEvent(fields);
+            market.push(() => listedStatements(event, id));
           } else {
             events.push(parseZoneEvent(fields));
           }
@@ -73,7 +88,7 @@ export class EventsPersisterService extends StreamPersister {
           zoneEventStatements(e, now, released.has(e.zoneId)),
         ),
         // ID poruke daje vreme u redisu, od kog zavisi redosled upisa kredita
-        ...purchases.flatMap((p) => purchaseStatements(p.event, p.id, now)),
+        ...market.flatMap((build) => build(now)),
       ];
       const failed = await executeAll(this.db.client, statements);
       if (failed.length === 0) return true;

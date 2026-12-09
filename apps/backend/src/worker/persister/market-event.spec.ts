@@ -1,7 +1,11 @@
 import {
   fieldOf,
+  listedStatements,
+  parseListedEvent,
   parsePurchaseEvent,
+  parseSalesEvent,
   purchaseStatements,
+  salesStatements,
   streamMs,
 } from './market-event';
 import { InvalidEventError } from './zone-event';
@@ -116,5 +120,119 @@ describe('pomoćne funkcije', () => {
   it('streamMs vraća milisekunde iz ID-a poruke', () => {
     expect(streamMs('1700000000123-7')).toBe(1700000000123);
     expect(() => streamMs('x-1')).toThrow(InvalidEventError);
+  });
+});
+
+describe('prodaje korisnicima', () => {
+  const seller = '44444444-4444-4444-8444-444444444444';
+  const salesFields = (
+    sales: unknown = [
+      { uid: seller, username: 'mika', amount: 60, pixels: 2, balance: 540 },
+    ],
+  ) =>
+    Object.entries({
+      type: 'pixels_sales',
+      txId,
+      buyer: 'pera',
+      purchasedAt: String(purchasedAt),
+      sales: JSON.stringify(sales),
+    }).flat();
+
+  it('parseSalesEvent čita prodavce', () => {
+    const e = parseSalesEvent(salesFields());
+    expect(e.buyer).toBe('pera');
+    expect(e.sales).toEqual([
+      { uid: seller, username: 'mika', amount: 60, pixels: 2, balance: 540 },
+    ]);
+  });
+
+  it('parseSalesEvent odbija neispravan JSON, prazan niz i lošu stavku', () => {
+    expect(() =>
+      parseSalesEvent(
+        salesFields('x').map((v) => (v === '"x"' ? 'nije json' : v)),
+      ),
+    ).toThrow(InvalidEventError);
+    expect(() => parseSalesEvent(salesFields([]))).toThrow(InvalidEventError);
+    expect(() =>
+      parseSalesEvent(
+        salesFields([{ uid: 'nije-uuid', amount: 1, pixels: 1, balance: 1 }]),
+      ),
+    ).toThrow(InvalidEventError);
+    expect(() =>
+      parseSalesEvent(
+        salesFields([{ uid: seller, amount: -5, pixels: 1, balance: 1 }]),
+      ),
+    ).toThrow(InvalidEventError);
+  });
+
+  it('salesStatements: istorija (+ iznos) i stanje prodavca sa vremenom iz streama', () => {
+    const [ledger, wallet] = salesStatements(
+      parseSalesEvent(salesFields()),
+      '1700000000000-0',
+    );
+    expect(ledger.query).toContain("'sale'");
+    expect(ledger.params).toEqual([
+      seller,
+      new Date(purchasedAt),
+      txId,
+      60,
+      540,
+      'prodato 2 kom, kupac pera',
+    ]);
+    expect(wallet.query).toContain('USING TIMESTAMP');
+    expect(String(wallet.params?.[3])).toBe('1700000000000999');
+  });
+});
+
+describe('oglasi', () => {
+  const listedFields = (over: Record<string, string> = {}): string[] =>
+    Object.entries({
+      type: 'pixels_listed',
+      txId,
+      uid,
+      username: 'pera',
+      x1: '1',
+      y1: '2',
+      x2: '2',
+      y2: '2',
+      pixels: '2',
+      price: '35',
+      listedAt: String(purchasedAt),
+      ...over,
+    }).flat();
+
+  it('parseListedEvent čita polja i odbija neispravan pravougaonik', () => {
+    expect(parseListedEvent(listedFields())).toMatchObject({
+      uid,
+      price: 35,
+      pixels: 2,
+    });
+    expect(() => parseListedEvent(listedFields({ x1: '5' }))).toThrow(
+      InvalidEventError,
+    );
+    expect(() => parseListedEvent(listedFields({ price: 'abc' }))).toThrow(
+      InvalidEventError,
+    );
+  });
+
+  it('cena veća od 0 piše oglas po pikselu, a cena 0 ga briše, oba sa vremenom iz streama', () => {
+    const put = listedStatements(
+      parseListedEvent(listedFields()),
+      '1700000000000-3',
+    );
+    expect(put).toHaveLength(2);
+    expect(put[0].query).toContain('INSERT INTO pixel_listings_active');
+    expect(put[0].params?.slice(0, 6)).toEqual(['main', 1, 2, uid, 'pera', 35]);
+    expect(String(put[0].params?.[7])).toBe('1700000000000999');
+
+    const del = listedStatements(
+      parseListedEvent(listedFields({ price: '0' })),
+      '1700000000000-3',
+    );
+    expect(del).toHaveLength(2);
+    expect(del[0].query).toContain(
+      'DELETE FROM pixel_listings_active USING TIMESTAMP',
+    );
+    expect(del[1].params?.slice(1)).toEqual(['main', 2, 2]);
   });
 });

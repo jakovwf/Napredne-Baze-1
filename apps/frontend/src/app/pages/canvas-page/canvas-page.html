@@ -35,6 +35,9 @@
         ({{ h.x }}, {{ h.y }})
         @if (hoverOwner(); as o) {
           <span class="owner">· vlasnik {{ o.name }}, još {{ o.left }}</span>
+          @if (o.price !== null) {
+            <span class="listed">· na prodaju {{ o.price }} kr</span>
+          }
         }
       </div>
     }

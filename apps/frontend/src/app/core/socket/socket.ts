@@ -7,6 +7,7 @@ import type {
   PixelBatchPayload,
   PixelPlaceAck,
   PixelPlacePayload,
+  PixelsListedPayload,
   PixelsPurchasedPayload,
   ServerToClientEvents,
   Zone,
@@ -54,6 +55,8 @@ export class SocketService {
   readonly zoneReleased$ = new Subject<ZoneReleasedPayload>();
   /** neko je kupio piksele (i sopstvena kupovina, server je šalje svima) */
   readonly marketPurchased$ = new Subject<PixelsPurchasedPayload>();
+  /** vlasnik je stavio piksele na prodaju ili ih skinuo */
+  readonly marketListed$ = new Subject<PixelsListedPayload>();
 
   connect(): void {
     if (this.socket) return;
@@ -80,6 +83,7 @@ export class SocketService {
     socket.on('zone:locked', (zone) => this.zoneLocked$.next(zone));
     socket.on('zone:released', (payload) => this.zoneReleased$.next(payload));
     socket.on('market:purchased', (payload) => this.marketPurchased$.next(payload));
+    socket.on('market:listed', (payload) => this.marketListed$.next(payload));
   }
 
   /** posle prijave i odjave: nova konekcija da server ponovo pročita identitet iz kolačića */
