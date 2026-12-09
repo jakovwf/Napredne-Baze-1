@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatProgressBar } from '@angular/material/progress-bar';
@@ -19,8 +26,13 @@ import { ZoneLayer } from '../../zones/zone-layer/zone-layer';
 import { ZonePanel } from '../../zones/zone-panel/zone-panel';
 import { ZonesStore } from '../../zones/zones.store';
 import { WalletStore } from '../../market/wallet.store';
+import { MarketLayer } from '../../market/market-layer/market-layer';
+import { MarketPanel } from '../../market/market-panel/market-panel';
+import { MarketStore } from '../../market/market.store';
+import { formatDuration, ownerAt } from '../../market/market-logic';
 import { formatRemaining, remainingMs, zoneAt } from '../../zones/zone-logic';
 import type { Zone } from '@pixelboard/shared';
+import type { Rect } from '../../zones/zone-logic';
 
 interface HoverInfo {
   x: number;
@@ -38,6 +50,8 @@ interface HoverInfo {
     ChatPanel,
     ZoneLayer,
     ZonePanel,
+    MarketLayer,
+    MarketPanel,
     MatButton,
     MatProgressBar,
     RouterLink,
@@ -52,6 +66,7 @@ export class CanvasPage {
   protected readonly socket = inject(SocketService);
   protected readonly cooldown = inject(CooldownStore);
   protected readonly zones = inject(ZonesStore);
+  protected readonly market = inject(MarketStore);
   private readonly wallet = inject(WalletStore);
   private readonly dialog = inject(MatDialog);
   private readonly snack = inject(MatSnackBar);
@@ -70,12 +85,40 @@ export class CanvasPage {
     return h ? (this.palette()[h.color] ?? '#000') : '#000';
   });
 
+  /** režim izbora na platnu: zona ili kupovina piksela */
+  protected readonly selectMode = computed(() => this.zones.selecting() || this.market.selecting());
+
+  /** vlasnik piksela ispod kursora, ako ga neko poseduje */
+  protected readonly hoverOwner = computed(() => {
+    const h = this.hover();
+    const owner = h ? ownerAt(this.market.owned(), h.x, h.y, Date.now()) : undefined;
+    return owner
+      ? { name: owner.ownerName, left: formatDuration(owner.expiresAt - Date.now()) }
+      : null;
+  });
+
+  constructor() {
+    // izbor zone i izbor za kupovinu se međusobno isključuju (isto prevlačenje po platnu)
+    effect(() => {
+      if (this.zones.selecting()) this.market.cancelSelecting();
+    });
+    effect(() => {
+      if (this.market.selecting()) this.zones.cancelSelecting();
+    });
+  }
+
   protected onHover(pos: PixelPos | null): void {
     this.hover.set(pos ? { ...pos, color: this.canvas.colorAt(pos.x, pos.y) ?? 0 } : null);
   }
 
+  /** prevlačenje po platnu ide u zonu ili u kupovinu, zavisno od aktivnog režima */
+  protected onSelection(rect: Rect): void {
+    if (this.zones.selecting()) this.zones.setSelection(rect);
+    else if (this.market.selecting()) this.market.setSelection(rect);
+  }
+
   protected async onPixelClick(pos: PixelPos): Promise<void> {
-    if (this.zones.selecting()) return; // izbor zone ide kroz (selection)
+    if (this.selectMode()) return; // izbor ide kroz (selection)
     if (this.infoMode()) return this.openInfo(pos);
 
     if (this.auth.status() !== 'authenticated') {
@@ -91,11 +134,21 @@ export class CanvasPage {
       return;
     }
     if (this.canvas.syncState() !== 'ready') return;
-    // tuđa zona: jasna poruka odmah, bez slanja poteza (server isto proverava)
-    const locked = zoneAt(this.zones.zones(), pos.x, pos.y, Date.now());
-    if (locked && locked.ownerId !== this.auth.user()?.id) {
-      this.notify(this.zoneLockedMessage(locked));
-      return;
+    // jasne poruke odmah, bez slanja poteza (server isto proverava). admin boji svuda
+    const me = this.auth.user();
+    const now = Date.now();
+    if (me?.role !== 'admin') {
+      // kupljen piksel boji samo vlasnik, a njega tuđa zona ne zaustavlja
+      const owner = ownerAt(this.market.owned(), pos.x, pos.y, now);
+      if (owner && owner.ownerId !== me?.id) {
+        this.notify(this.ownedMessage(owner.ownerName, owner.expiresAt));
+        return;
+      }
+      const locked = owner ? undefined : zoneAt(this.zones.zones(), pos.x, pos.y, now);
+      if (locked && locked.ownerId !== me?.id) {
+        this.notify(this.zoneLockedMessage(locked));
+        return;
+      }
     }
 
     const res = await this.canvas.place(pos.x, pos.y, this.selectedColor());
@@ -114,7 +167,17 @@ export class CanvasPage {
       this.notify(zone ? this.zoneLockedMessage(zone) : placeErrorMessage('ZONE_LOCKED'));
       return;
     }
+    if (res.error === 'PIXEL_OWNED') {
+      void this.market.load(); // klijent nije znao za ovu kupovinu
+      this.notify(this.ownedMessage(res.ownerName, res.ownedUntil));
+      return;
+    }
     this.notify(placeErrorMessage(res.error, res.retryInMs));
+  }
+
+  private ownedMessage(ownerName?: string, until?: number): string {
+    if (!ownerName || !until) return placeErrorMessage('PIXEL_OWNED');
+    return `Ovaj piksel je kupio ${ownerName}, još ${formatDuration(until - Date.now())}.`;
   }
 
   private zoneLockedMessage(zone: Zone): string {

@@ -1,4 +1,4 @@
--- numberOfKeys: 8
+-- numberOfKeys: 9
 --
 -- buy_pixels: kupovina piksela od sistema kao jedna atomična operacija. između provere stanja
 -- i upisa vlasništva nijedna druga komanda ne može da se ubaci, pa dva korisnika ne mogu da kupe
@@ -7,7 +7,7 @@
 --
 -- KEYS: 1 canvas:status    2 config:canvas   3 wallet:balances   4 heat:cells
 --       5 pixels:owners    6 pixels:user:{uid}                   7 zones:active
---       8 stream:events
+--       8 stream:events    9 market:updates (pub/sub kanal)
 -- ARGV: 1 uid  2 username  3 x1  4 y1  5 x2  6 y2  7 nowMs
 --       8 maxTotal (najviša ukupna cena koju kupac prihvata)
 --       9 startCredits  10 heatCellSize  11 basePrice  12 trajanje vlasništva (ms)
@@ -99,4 +99,9 @@ redis.call('XADD', KEYS[8], '*',
   'x1', ARGV[3], 'y1', ARGV[4], 'x2', ARGV[5], 'y2', ARGV[6],
   'pixels', count, 'total', total, 'balance', balance,
   'purchasedAt', ARGV[7], 'expiresAt', expiresAt)
+-- obaveštenje svim api instancama (one ga šalju klijentima kao market:purchased)
+redis.call('PUBLISH', KEYS[9], cjson.encode({
+  x1 = x1, y1 = y1, x2 = x2, y2 = y2,
+  ownerId = ARGV[1], ownerName = ARGV[2], expiresAt = tonumber(expiresAt),
+}))
 return {'OK', total, balance, tonumber(expiresAt), count}

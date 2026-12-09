@@ -3,9 +3,10 @@ import { Test } from '@nestjs/testing';
 import type {
   ClientToServerEvents,
   PixelBatchPayload,
+  PixelsPurchasedPayload,
   ServerToClientEvents,
 } from '@pixelboard/shared';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { io, type Socket } from 'socket.io-client';
@@ -15,6 +16,7 @@ import { AppModule } from '../../src/app.module';
 import { CassandraService } from '../../src/cassandra/cassandra.service';
 import { RecoveryService } from '../../src/canvas/recovery.service';
 import { configureApp } from '../../src/configure-app';
+import { MarketService } from '../../src/market/market.service';
 import { RedisService } from '../../src/redis/redis.service';
 import { flushTestDb } from './helpers';
 
@@ -199,5 +201,34 @@ describe('canvas gateway (integration)', () => {
     expect(batch.p).toEqual([[10, 11, 7]]);
     await new Promise((r) => setTimeout(r, 200));
     expect(received).toHaveLength(1); // nije duplirano kroz adapter
+  });
+
+  it('kupovina piksela sa A stiže klijentu na B kao market:purchased, tačno jednom', async () => {
+    const onB = await connect(appB);
+    const received: PixelsPurchasedPayload[] = [];
+    onB.on('market:purchased', (p) => received.push(p));
+
+    const buyer = {
+      id: randomUUID(),
+      username: 'kupac',
+      role: 'user' as const,
+    };
+    const res = await appA
+      .get(MarketService)
+      .buy(buyer, { x1: 20, y1: 10, x2: 21, y2: 10 }, 1000);
+    if (!res.ok) throw new Error(`kupovina nije uspela: ${res.error}`);
+
+    await new Promise((r) => setTimeout(r, 300));
+    expect(received).toEqual([
+      {
+        x1: 20,
+        y1: 10,
+        x2: 21,
+        y2: 10,
+        ownerId: buyer.id,
+        ownerName: 'kupac',
+        expiresAt: res.expiresAt,
+      },
+    ]);
   });
 });

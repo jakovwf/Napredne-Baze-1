@@ -33,6 +33,9 @@ export type PlaceResult =
       error: PixelPlaceError | 'NETWORK';
       retryInMs?: number;
       lockId?: string;
+      /** PIXEL_OWNED: ko je vlasnik i do kada (epoch ms) */
+      ownerName?: string;
+      ownedUntil?: number;
     };
 
 const DEFAULT_RETRY_MS = 2000;
@@ -279,7 +282,14 @@ export class CanvasService {
       const ack = await this.socket.placePixel({ x, y, color });
       if (ack.ok) return { ok: true, cooldownMs: ack.cooldownMs, balance: ack.balance };
       revert();
-      return { ok: false, error: ack.error, retryInMs: ack.retryInMs, lockId: ack.lockId };
+      return {
+        ok: false,
+        error: ack.error,
+        retryInMs: ack.retryInMs,
+        lockId: ack.lockId,
+        ownerName: ack.ownerName,
+        ownedUntil: ack.ownedUntil,
+      };
     } catch {
       revert();
       return { ok: false, error: 'NETWORK' };

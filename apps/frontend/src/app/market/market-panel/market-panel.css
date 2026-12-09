@@ -1,0 +1,32 @@
+.market-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.hint {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 4px;
+  vertical-align: baseline;
+}
+
+.bad {
+  color: #ff8a80;
+}
+
+.error {
+  flex-basis: 100%;
+  text-align: center;
+  font-size: 13px;
+  color: #ffab91;
+}

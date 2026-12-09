@@ -94,6 +94,7 @@ export class MarketService {
         RedisKeys.userPixels(user.id),
         RedisKeys.zonesActive(),
         RedisKeys.streamEvents(),
+        RedisKeys.marketUpdates(),
       ],
       [
         user.id,

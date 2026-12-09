@@ -1,0 +1,39 @@
+<div class="market-panel">
+  @if (market.selecting()) {
+    <span class="hint" role="status">
+      @if (size(); as s) {
+        <span [class.bad]="tooLarge()">{{ s.w }} × {{ s.h }} = {{ s.area }} px</span>
+        @if (tooLarge()) {
+          &nbsp;<span class="bad">(najviše {{ maxPixels }})</span>
+        } @else if (market.quote(); as q) {
+          · <strong>{{ q.total }} kr</strong>
+          @if (!q.available && q.taken) {
+            · <span class="bad">({{ q.taken.x }}, {{ q.taken.y }}) je već kupljen</span>
+          } @else if (!affordable()) {
+            · <span class="bad">nemaš dovoljno kredita</span>
+          }
+        } @else {
+          · cena…
+        }
+      } @else {
+        Prevuci po platnu da izabereš piksele (do {{ maxPixels }})
+      }
+    </span>
+
+    <button mat-flat-button type="button" [disabled]="!canBuy()" (click)="buy()">Kupi</button>
+    <button mat-button type="button" (click)="market.cancelSelecting()">Otkaži</button>
+  } @else {
+    <button mat-stroked-button type="button" (click)="market.startSelecting()">
+      Kupi piksele
+    </button>
+    @if (myCount() > 0) {
+      <span class="hint">
+        <span class="swatch" [style.background]="mineFill"></span> Tvojih piksela: {{ myCount() }}
+      </span>
+    }
+  }
+
+  @if (market.error()) {
+    <span class="error" role="alert">{{ market.error() }}</span>
+  }
+</div>

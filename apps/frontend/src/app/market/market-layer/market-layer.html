@@ -1,0 +1,17 @@
+<canvas
+  #overlay
+  class="owned"
+  [style.width.px]="size()?.width"
+  [style.height.px]="size()?.height"
+></canvas>
+
+@if (market.selecting() && market.selection(); as s) {
+  <div
+    class="selection"
+    [class.invalid]="invalid()"
+    [style.left.px]="s.x1"
+    [style.top.px]="s.y1"
+    [style.width.px]="s.x2 - s.x1 + 1"
+    [style.height.px]="s.y2 - s.y1 + 1"
+  ></div>
+}

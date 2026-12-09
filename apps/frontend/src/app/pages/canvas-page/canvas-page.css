@@ -107,3 +107,7 @@
 .info-btn.active {
   background: rgba(0, 188, 212, 0.25);
 }
+
+.owner {
+  color: #ffd54f;
+}

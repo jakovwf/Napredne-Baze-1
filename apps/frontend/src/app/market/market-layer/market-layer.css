@@ -1,0 +1,30 @@
+/* host je u gornjem levom uglu stage-a; deca se pozicioniraju u pikselima platna */
+:host {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.owned {
+  position: absolute;
+  left: 0;
+  top: 0;
+  /* jedan piksel platna je jedan piksel sloja, bez zamućivanja pri zumu */
+  image-rendering: pixelated;
+}
+
+.selection {
+  position: absolute;
+  box-sizing: border-box;
+  /* debljina se ne skalira sa platnom: 2 ekranska px pri svakom zumu */
+  outline: calc(2px * var(--inv-scale, 1)) dashed #b388ff;
+  background: rgba(179, 136, 255, 0.25);
+}
+
+.selection.invalid {
+  outline-color: #ff5252;
+  background: rgba(255, 82, 82, 0.2);
+}

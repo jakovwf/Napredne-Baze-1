@@ -30,6 +30,7 @@ export const RedisKeys = {
   marketLoaded: (): string => 'market:loaded', // krediti, heat i vlasništva su učitani iz Cassandre
   // hash "x:y" → "vlasnikId|istekMs|vlasnikIme", svako polje ističe samo (HPEXPIREAT)
   pixelOwners: (): string => 'pixels:owners',
+  marketUpdates: (): string => 'market:updates', // pub/sub kanal: nove kupovine
   // ZSET piksela jednog korisnika, score = istek; služi za ograničenje broja piksela
   userPixels: (uid: string): string => `pixels:user:${uid}`,
 

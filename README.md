@@ -130,7 +130,7 @@ Redosled prati prijavu tema. Putanje su relativne u odnosu na `apps/backend/src/
 
 Šema svih tabela je u `infra/cassandra/schema.cql`.
 
-## Marketplace piksela (faze 1 i 2 urađene, ostalo je plan)
+## Marketplace piksela (faze 1, 2 i 3 urađene, ostalo je plan)
 
 Korisnik virtuelnim kreditima (bez pravog novca) **privremeno** kupuje piksele, od sistema ili od drugog korisnika. Cena kod sistema zavisi od heatmape: što se u nekom delu platna više bojilo, to je skuplji.
 
@@ -190,11 +190,15 @@ Posle gubitka Redisa vraćaju se krediti, vlasništva, oglasi i heat (iz `heatma
 ### Faze
 
 1. **Urađeno.** Krediti i heat u Redisu, prikaz stanja korisniku (`GET /api/wallet`, toolbar). Upis stanja u `wallets`, a oporavak i prvo učitavanje radi `market/market-state.service.ts` (oznaka `market:loaded`). Podešava se sa `MARKET_START_CREDITS` (500) i `MARKET_EARN_PER_MOVE` (1).
-2. **Urađeno.** Kupovina od sistema (samo backend, UI dolazi u fazi 3):
+2. **Urađeno.** Kupovina od sistema (backend):
    - `POST /api/market/buy` (telo `{x1, y1, x2, y2, maxTotal}`, odgovor 201 sa `{pixels, total, balance, expiresAt}`; greške 4xx sa poljem `code`: `TAKEN`, `PRICE_CHANGED`, `INSUFFICIENT_FUNDS`, `OWNED_LIMIT`, `ZONE_LOCKED`, `TOO_LARGE`, `INVALID_RECT`, `ADMIN`, `NOT_READY`),
    - `GET /api/market/quote?x1&y1&x2&y2` (cena unapred), `GET /api/market/owned` (svi kupljeni pikseli) i `GET /api/market/ledger` (moja istorija kredita),
    - worker iz `stream:events` upisuje istoriju, stanje kredita i vlasništvo (`worker/persister/market-event.ts`), a oporavak ih vraća iz Cassandre pre nego što platno primi poteze.
-3. Prikaz na platnu: izbor piksela, cena, kupljeni pikseli.
+3. **Urađeno.** Prikaz na platnu:
+   - dugme „Kupi piksele" u doku: prevlačenje po platnu bira pravougaonik (najviše 100 piksela), cena stiže sa servera (`GET /api/market/quote`, uz kratko čekanje dok prevlačenje ne zastane), a potvrda šalje `maxTotal` = prikazana cena (`market/market-panel`, `market/market.store.ts`),
+   - kupljeni pikseli se crtaju preko platna na providnom `<canvas>` sloju (moji ljubičasto, tuđi žuto, `market/market-layer`), a prelazak mišem preko piksela pokazuje vlasnika i koliko mu još traje,
+   - kupovina se javlja uživo: `buy_pixels.lua` radi `PUBLISH` na kanal `market:updates`, svaka api instanca ga šalje klijentima kao `market:purchased` (`market/market.gateway.ts`); klijent ponovo učitava `GET /api/market/owned` pri povezivanju i posle oporavka, a istek vlasništva uklanja sam (server ne šalje događaj za istek),
+   - klijent ne dozvoljava bojenje tuđeg kupljenog piksela, a vlasnik sme da boji svoj piksel i u tuđoj zoni.
 4. Prodaja između korisnika i stranica tržišta.
 5. Testovi i dopuna `docs/DEMO.md`.
 

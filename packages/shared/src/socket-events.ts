@@ -1,5 +1,6 @@
 /** tipovi Socket.IO događaja; isti fajl koriste front i bek */
 
+import type { PixelsPurchasedPayload } from "./market";
 import type { Zone, ZoneReleaseReason } from "./zones";
 
 /**
@@ -102,6 +103,8 @@ export interface ServerToClientEvents {
   "canvas:status": (payload: CanvasStatusPayload) => void;
   "zone:locked": (payload: ZoneLockedPayload) => void;
   "zone:released": (payload: ZoneReleasedPayload) => void;
+  /** neko je kupio piksele (vlasništvo ističe samo, pa za istek nema događaja) */
+  "market:purchased": (payload: PixelsPurchasedPayload) => void;
   "chat:message": (payload: ChatMessagePayload) => void;
   "presence:count": (payload: PresenceCountPayload) => void;
 }

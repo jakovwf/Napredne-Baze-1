@@ -39,6 +39,13 @@ export interface OwnedPixel {
   expiresAt: number;
 }
 
+/** događaj market:purchased: neko je kupio pravougaonik, vlasništvo traje do `expiresAt` */
+export interface PixelsPurchasedPayload extends PixelRect {
+  ownerId: string;
+  ownerName: string;
+  expiresAt: number;
+}
+
 /** GET /api/market/quote: cena pravougaonika unapred, bez kupovine */
 export interface MarketQuoteResponse {
   pixels: number;
