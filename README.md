@@ -131,7 +131,7 @@ Redosled prati prijavu tema. Putanje su relativne u odnosu na `apps/backend/src/
 
 Šema svih tabela je u `infra/cassandra/schema.cql`.
 
-## Marketplace piksela (faze 1 do 4 urađene, ostalo je dokumentacija i testovi)
+## Marketplace piksela (sve faze urađene)
 
 Korisnik virtuelnim kreditima (bez pravog novca) **privremeno** kupuje piksele, od sistema ili od drugog korisnika. Cena kod sistema zavisi od heatmape: što se u nekom delu platna više bojilo, to je skuplji.
 
@@ -209,7 +209,7 @@ Posle gubitka Redisa vraćaju se krediti, vlasništva, oglasi i heat (iz `heatma
    - worker upisuje oglase (`pixels_listed`) i prodaje (`pixels_sales`: stavka `sale` u istoriji i novo stanje prodavca) u Cassandru, a oporavak vraća oglase,
    - na platnu: dugme „Prodaj piksele" (izbor svojih piksela i cena po pikselu, „Skini sa prodaje"), oglasi su zeleni, a hover pokazuje cenu; prodavcu se kredit osvežava kad mu neko kupi piksel,
    - stranica `/market` (`pages/market-page`): oglasi sa dugmetom „Kupi" za pojedinačan piksel i istorija mojih kredita (kupovine i prodaje).
-5. Testovi i dopuna `docs/DEMO.md`.
+5. **Urađeno.** Testovi i dopuna `docs/DEMO.md`: korak 7 (marketplace) i marketplace tabele u koraku 8. Unit testovi: `market/ownership.spec.ts`, `market/market.gateway.spec.ts`, `worker/persister/market-event.spec.ts`, `market/market-logic.spec.ts`, `market/market.store.spec.ts`, `market/market-panel/market-panel.spec.ts`; integracioni: `test/integration/market.int-spec.ts` (cena, atomičnost, konkurencija, istek, zone, oglasi, prodaja, oporavak, REST) i `gateway.int-spec.ts` (market:purchased kroz dve instance).
 
 ### Poznata ograničenja
 

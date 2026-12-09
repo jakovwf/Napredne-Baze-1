@@ -5,7 +5,8 @@ Koraci redom pokazuju svaku prijavljenu stavku. Komande se pokreću iz korena re
 **Priprema (pre odbrane):**
 - U `.env` postavi `REGISTER_RATE_LIMIT=1000`, da botovi mogu da se registruju, pa pokreni `docker compose up -d api`.
 - Spusti cooldown za botove: `docker compose exec redis redis-cli HSET config:canvas cooldown_ms 200`. Za korak 2 ga vrati na `5000`, ili prvo uradi korak 2.
-- Otvori dva prozora browsera na `http://localhost:8080`: jedan normalan, jedan privatni (inkognito).
+- Za korak 7 (marketplace) postavi u `.env` `MARKET_OWNERSHIP_MINUTES=2`, da kupljeni piksel istekne za 2 minuta, pa pokreni `docker compose up -d api worker`. Podrazumevano traje 24 h.
+- Otvori dva prozora browsera na `http://localhost:8080`: jedan normalan, jedan privatni (inkognito). Za korak 7 su ti potrebna dva različita naloga, npr. `demo_ana` i `demo_ben`.
 
 ## 1. Pokretanje i jedinstveno korisničko ime
 
@@ -119,7 +120,66 @@ docker compose exec redis redis-cli HSET config:canvas cooldown_ms 200
 
 Botove koji su radili tokom gubitka pokreni ponovo: nalozi su u Cassandri, pa se prijave istim nalozima iz `tools/bots/.accounts.json`.
 
-## 7. Pogled u baze
+## 7. Marketplace: krediti, kupovina, prodaja između korisnika
+
+Korisnik virtuelnim kreditima privremeno kupuje piksele, od sistema ili od drugog korisnika. U prvom prozoru je prijavljena `demo_ana`, u privatnom `demo_ben`; oba imaju 500 kredita (toolbar „500 kr“).
+
+**a) Krediti i heat.** Svaki potez donosi 1 kredit, a heat ćelije 10×10 određuje cenu kod sistema: `10 + floor(sqrt(potezi))`.
+
+```bash
+docker compose exec redis redis-cli HGETALL wallet:balances      # korisnik → krediti
+docker compose exec redis redis-cli HGET heat:cells 15:15        # potezi u ćeliji (15, 15) (posle botova)
+curl -s 'http://localhost:8080/api/market/quote?x1=0&y1=0&x2=9&y2=9'     # ćelija bez poteza: 100 × 10 kr
+# {"pixels":100,"total":1000,"available":true,"fromUsers":0}
+curl -s 'http://localhost:8080/api/market/quote?x1=150&y1=150&x2=159&y2=159'   # veći total ako su botovi bojili baš tu
+```
+
+**b) Kupovina od sistema.** `demo_ana` klikne „Kupi piksele“ i prevuče po platnu. Cena stiže sa servera (`GET /api/market/quote`), a klijent uz kupovinu šalje najvišu cenu koju prihvata, pa ako cena u međuvremenu poraste, server odbija. Kupovina je atomična Lua skripta (`buy_pixels.lua`): cena, krediti, ograničenja (do 100 piksela odjednom, do 500 po korisniku), skidanje kredita i upis vlasništva su jedan korak, sve ili ništa.
+
+- Kupljeni pikseli se oboje ljubičasto kod `demo_ana`, a žuto kod `demo_ben` bez osvežavanja (Pub/Sub `market:updates` → `market:purchased`). Hover pokazuje vlasnika i koliko mu još traje.
+
+```bash
+docker compose exec redis redis-cli HGETALL pixels:owners        # x:y → vlasnikId|istekMs|ime
+docker compose exec redis redis-cli HPEXPIRETIME pixels:owners FIELDS 1 10:10   # istek jednog polja
+```
+
+**c) Zaštita i istek.**
+
+- `demo_ben` klikne na piksel koji je kupila `demo_ana`: „Ovaj piksel je kupio demo_ana, još …“. Vlasnik boji svoj piksel, čak i u tuđoj zoni (vlasništvo ima prednost nad zonom).
+- Posle 2 minuta (`MARKET_OWNERSHIP_MINUTES=2`) vlasništvo nestaje samo: svako polje hash-a ima sopstveni istek (`HPEXPIREAT`, Redis 7.4), pa nema scheduler-a, a boja ostaje.
+
+```bash
+docker compose exec redis redis-cli HLEN pixels:owners           # opada kako polja ističu
+```
+
+**d) Prodaja između korisnika.**
+
+1. `demo_ana` klikne „Prodaj piksele“, prevuče po svojim pikselima, upiše cenu po pikselu (npr. 30) i potvrdi. Pikseli postaju zeleni kod oba korisnika, a hover pokazuje „na prodaju 30 kr“.
+2. `demo_ben` ih kupuje na platnu („Kupi piksele“ preko zelenih piksela, cena je cena oglasa) ili na stranici **Tržište** (`/market`) dugmetom „Kupi“.
+3. `demo_ben` plaća, `demo_ana` dobija novac u istom trenutku i bez osvežavanja (toolbar). Vlasnik se menja, a `demo_ben` dobija ceo novi period vlasništva.
+4. Na `/market` se u istoriji kredita vide „Kupovina“ (−) kod kupca i „Prodaja“ (+) kod prodavca (`credit_ledger_by_user`).
+
+```bash
+docker compose exec redis redis-cli ZRANGE market:listings 0 -1 WITHSCORES   # x:y i cena po pikselu
+```
+
+U jednoj kupovini mogu da se mešaju slobodni pikseli i oglasi više prodavaca. Ako je neki piksel tuđi i nije na prodaju, odbija se cela kupovina (`TAKEN`).
+
+**e) Konkurencija.** Dva kupca ne mogu da kupe isti piksel i niko ne može da potroši više nego što ima, jer je cela provera i izmena jedna Lua skripta. Dokaz je integracioni test `market.int-spec.ts`: 50 istovremenih kupovina istog piksela, od kojih tačno jedna uspeva (isto za oglas: prodavac dobija novac jednom).
+
+```bash
+npm run test:integration -w backend -- market.int-spec   # zahteva Redis 7.4 i Cassandru, vidi README
+```
+
+**f) Pad Redisa.** Posle koraka 6 (brisanje volume-a) vraćaju se i krediti, vlasništva i oglasi, jer su dolazili u Cassandru iz `stream:events`:
+
+```bash
+docker compose logs api | grep "učitano iz Cassandre"
+# učitano iz Cassandre: stanja kredita 3, heat ćelija 1200, kupljenih piksela 12, oglasa 4
+docker compose exec redis redis-cli HLEN pixels:owners           # isto kao pre pada
+```
+
+## 8. Pogled u baze
 
 **Redis** (`docker compose exec redis redis-cli <komanda>`):
 
@@ -132,6 +192,9 @@ Botove koji su radili tokom gubitka pokreni ponovo: nalozi su u Cassandri, pa se
 | `ZRANGE zones:active 0 -1` | prazno, ili `id\|x1\|y1\|x2\|y2\|ownerId` dok zona traje |
 | `ZCARD online:users` | broj korisnika sa heartbeat-om u poslednjih 45 s (npr. `20` dok botovi rade) |
 | `XLEN chat:global` | broj poruka u chatu (najviše ~500) |
+| `HGETALL wallet:balances` | korisnik → krediti (npr. `500`) |
+| `HLEN pixels:owners` | broj kupljenih piksela koji još traju |
+| `ZRANGE market:listings 0 -1 WITHSCORES` | pikseli na prodaju (`x:y`) i cena po pikselu |
 
 **Cassandra** (`docker compose exec cassandra cqlsh -e "<upit>"`; za `<dan>` i ostale parametre zameni današnji UTC datum):
 
@@ -146,3 +209,7 @@ Botove koji su radili tokom gubitka pokreni ponovo: nalozi su u Cassandri, pa se
 | `SELECT color, uses FROM pixelboard.color_usage_daily WHERE day = '<YYYY-MM-DD>' LIMIT 5;` | upotreba boja za dan |
 | `SELECT locked_at, owner_name, release_reason FROM pixelboard.zone_locks_by_month WHERE month = '<YYYY-MM>' LIMIT 3;` | zona iz koraka 4, `release_reason` je `expired` ili `manual` |
 | `SELECT zone_id, owner_name, expires_at FROM pixelboard.zone_locks_active WHERE scope = 'main';` | aktivne zone (red sam nestaje po TTL-u) |
+| `SELECT user_id, balance FROM pixelboard.wallets WHERE scope = 'main';` | stanje kredita korisnika (`USING TIMESTAMP`, nema pregaženog novijeg stanja) |
+| `SELECT created_at, kind, amount, balance_after, details FROM pixelboard.credit_ledger_by_user WHERE user_id = <uuid>;` | istorija kupovina (−) i prodaja (+), najnovije prvo |
+| `SELECT x, y, owner_name, expires_at FROM pixelboard.pixel_ownership_active WHERE scope = 'main' LIMIT 5;` | aktivna vlasništva (red sam nestaje po TTL-u) |
+| `SELECT x, y, seller_name, price FROM pixelboard.pixel_listings_active WHERE scope = 'main' LIMIT 5;` | oglasi (zastareli redovi se pri oporavku ignorišu) |
