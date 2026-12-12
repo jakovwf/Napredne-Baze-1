@@ -1,0 +1,51 @@
+<section>
+  <h2>Replay</h2>
+</section>
+
+<section>
+  <h2>Slojevi</h2>
+  <mat-slide-toggle [checked]="heatmapOn()" (change)="heatmapOn.set($event.checked)">
+    Heatmap
+  </mat-slide-toggle>
+  <mat-slide-toggle [checked]="zonesOn()" (change)="zonesOn.set($event.checked)">
+    Zone
+  </mat-slide-toggle>
+  @if (heatmapOn()) {
+    <div class="legend" aria-label="Legenda heatmape">
+      <span>malo</span>
+      @for (color of legend; track color) {
+        <span class="legend-cell" [style.background]="color"></span>
+      }
+      <span>mnogo</span>
+    </div>
+  }
+</section>
+
+@if (stats.error()) {
+  <p class="error" role="alert">{{ stats.error() }}</p>
+}
+
+<section>
+  <h2>Poslednja 24 sata</h2>
+  <div class="bars" role="img" aria-label="Broj poteza po satu">
+    @for (bar of bars(); track bar.hour) {
+      <div class="slot" [title]="(bar.hour | date: 'H') + 'h: ' + bar.moves + ' poteza'">
+        <div class="bar" [style.height.px]="bar.height"></div>
+      </div>
+    }
+  </div>
+</section>
+
+<section>
+  <h2>Najčešće boje danas</h2>
+  <ul class="colors">
+    @for (c of colors(); track c.color) {
+      <li [title]="'Boja ' + (c.color + 1)">
+        <span class="swatch" [style.background]="c.hex"></span>
+        <span>{{ c.uses }}</span>
+      </li>
+    } @empty {
+      <li class="empty">Danas još nema poteza.</li>
+    }
+  </ul>
+</section>

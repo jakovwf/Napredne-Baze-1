@@ -1,6 +1,10 @@
 <div class="page">
   <app-side-panel
     class="side"
+    [mode]="mode()"
+    (modeChange)="setMode($event)"
+    [(heatmapOn)]="heatmapOn"
+    [(zonesOn)]="zonesOn"
     [colors]="palette()"
     [selectedColor]="selectedColor()"
     [infoMode]="infoMode()"
@@ -19,7 +23,10 @@
       (pixelInfo)="openInfo($event)"
       (hover)="onHover($event)"
     >
-      <app-zone-layer />
+      @if (mode() === 'view' && heatmapOn()) {
+        <app-heatmap-layer />
+      }
+      <app-zone-layer [hidden]="!zonesOn() && !zones.selecting()" />
     </app-canvas-view>
 
     <div class="banners">

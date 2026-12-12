@@ -4,44 +4,73 @@
   [attr.aria-expanded]="!collapsed()"
   (click)="collapsed.set(!collapsed())"
 >
-  {{ collapsed() ? '▲' : '▼' }} Boja
+  {{ collapsed() ? '▲' : '▼' }} {{ mode() === 'paint' ? 'Boja' : 'Pregled' }}
 </button>
 
-<div class="content">
-  @if (auth.status() === 'authenticated') {
-    <app-palette
-      [colors]="colors()"
-      [selected]="selectedColor()"
-      [disabled]="disabled()"
-      (colorSelect)="colorSelect.emit($event)"
-    />
-    @if (auth.user()?.role !== 'admin') {
-      <app-cooldown-badge />
+<div class="body">
+  <div class="tabs" role="tablist" aria-label="Alati platna">
+    <button
+      type="button"
+      role="tab"
+      class="tab"
+      [class.active]="mode() === 'paint'"
+      [attr.aria-selected]="mode() === 'paint'"
+      (click)="mode.set('paint')"
+    >
+      Boja
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="tab"
+      [class.active]="mode() === 'view'"
+      [attr.aria-selected]="mode() === 'view'"
+      (click)="mode.set('view')"
+    >
+      Pregled
+    </button>
+  </div>
+
+  <div class="content" role="tabpanel">
+    @if (mode() === 'view') {
+      <app-view-panel [(heatmapOn)]="heatmapOn" [(zonesOn)]="zonesOn" />
+    } @else {
+      @if (auth.status() === 'authenticated') {
+        <app-palette
+          [colors]="colors()"
+          [selected]="selectedColor()"
+          [disabled]="disabled()"
+          (colorSelect)="colorSelect.emit($event)"
+        />
+        @if (auth.user()?.role !== 'admin') {
+          <app-cooldown-badge />
+        }
+        <button
+          mat-stroked-button
+          type="button"
+          class="info-btn"
+          [class.active]="infoMode()"
+          [attr.aria-pressed]="infoMode()"
+          (click)="infoToggle.emit()"
+        >
+          Informacije o pikselu
+        </button>
+        <app-zone-panel />
+      } @else {
+        <p class="lead">Prijavi se da bojiš</p>
+        <a mat-flat-button routerLink="/login">Prijava</a>
+        <a mat-stroked-button routerLink="/register">Registracija</a>
+        <button
+          mat-stroked-button
+          type="button"
+          class="info-btn"
+          [class.active]="infoMode()"
+          [attr.aria-pressed]="infoMode()"
+          (click)="infoToggle.emit()"
+        >
+          Informacije o pikselu
+        </button>
+      }
     }
-    <button
-      mat-stroked-button
-      type="button"
-      class="info-btn"
-      [class.active]="infoMode()"
-      [attr.aria-pressed]="infoMode()"
-      (click)="infoToggle.emit()"
-    >
-      Informacije o pikselu
-    </button>
-    <app-zone-panel />
-  } @else {
-    <p class="lead">Prijavi se da bojiš</p>
-    <a mat-flat-button routerLink="/login">Prijava</a>
-    <a mat-stroked-button routerLink="/register">Registracija</a>
-    <button
-      mat-stroked-button
-      type="button"
-      class="info-btn"
-      [class.active]="infoMode()"
-      [attr.aria-pressed]="infoMode()"
-      (click)="infoToggle.emit()"
-    >
-      Informacije o pikselu
-    </button>
-  }
+  </div>
 </div>

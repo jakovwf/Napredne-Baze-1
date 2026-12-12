@@ -14,7 +14,8 @@ import { SocketService } from '../../core/socket/socket';
 import { CanvasService } from '../../canvas/canvas';
 import { CanvasView, PixelPos } from '../../canvas/canvas-view/canvas-view';
 import { CooldownStore } from '../../canvas/cooldown.store';
-import { SidePanel } from '../../canvas/side-panel/side-panel';
+import { CanvasMode, SidePanel } from '../../canvas/side-panel/side-panel';
+import { HeatmapLayer } from '../../stats/heatmap-layer/heatmap-layer';
 import { PixelHistoryDialog } from '../../canvas/pixel-history-dialog/pixel-history-dialog';
 import { placeErrorMessage } from '../../canvas/place-errors';
 import { ChatPanel } from '../../chat/chat-panel/chat-panel';
@@ -38,6 +39,7 @@ interface HoverInfo {
     SidePanel,
     ChatPanel,
     ZoneLayer,
+    HeatmapLayer,
     MatProgressBar,
   ],
   templateUrl: './canvas-page.html',
@@ -58,6 +60,9 @@ export class CanvasPage {
   protected readonly selectedColor = signal(5);
   protected readonly hover = signal<HoverInfo | null>(null);
   protected readonly infoMode = signal(false);
+  protected readonly mode = signal<CanvasMode>('paint');
+  protected readonly heatmapOn = signal(false);
+  protected readonly zonesOn = signal(true);
 
   protected readonly recovering = computed(() => this.socket.status() === 'recovering');
 
@@ -68,9 +73,17 @@ export class CanvasPage {
 
   protected readonly previewColor = computed(() => {
     const canPaint =
-      this.auth.status() === 'authenticated' && !this.infoMode() && !this.zones.selecting();
+      this.mode() === 'paint' &&
+      this.auth.status() === 'authenticated' &&
+      !this.infoMode() &&
+      !this.zones.selecting();
     return canPaint ? (this.palette()[this.selectedColor()] ?? null) : null;
   });
+
+  protected setMode(mode: CanvasMode): void {
+    this.mode.set(mode);
+    if (mode === 'view') this.zones.cancelSelecting();
+  }
 
   protected onHover(pos: PixelPos | null): void {
     this.hover.set(pos ? { ...pos, color: this.canvas.colorAt(pos.x, pos.y) ?? 0 } : null);
@@ -82,7 +95,7 @@ export class CanvasPage {
 
   protected async onPixelClick(pos: PixelPos): Promise<void> {
     if (this.zones.selecting()) return;
-    if (this.infoMode()) return this.openInfo(pos);
+    if (this.infoMode() || this.mode() === 'view') return this.openInfo(pos);
 
     if (this.auth.status() !== 'authenticated') {
       this.notify(placeErrorMessage('UNAUTHORIZED'));

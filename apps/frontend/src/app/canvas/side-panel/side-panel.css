@@ -11,6 +11,33 @@
   display: none;
 }
 
+.tabs {
+  display: flex;
+  border-bottom: 2px solid var(--pb-line);
+}
+
+.tab {
+  flex: 1;
+  padding: 10px 8px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.tab:hover {
+  background: var(--pb-panel-hi);
+}
+
+.tab.active {
+  background: var(--pb-panel-hi);
+  border-bottom-color: var(--pb-accent);
+  color: var(--pb-accent);
+}
+
 .content {
   display: flex;
   flex-direction: column;
@@ -50,7 +77,7 @@
     cursor: pointer;
   }
 
-  :host(.collapsed) .content {
+  :host(.collapsed) .body {
     display: none;
   }
 

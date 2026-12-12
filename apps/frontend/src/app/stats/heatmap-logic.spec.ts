@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { HEAT_STOPS, heatColor, normalizeHeatmap } from './heatmap-logic';
-import { niceMax } from './activity-chart/activity-chart';
 
 describe('heatmap', () => {
   it('normalizacija po maksimumu, u [0, 1]', () => {
@@ -22,13 +21,5 @@ describe('heatmap', () => {
     for (let i = 1; i < HEAT_STOPS.length; i++) {
       expect(lum(HEAT_STOPS[i])).toBeGreaterThan(lum(HEAT_STOPS[i - 1]));
     }
-  });
-
-  it('niceMax za osu grafika aktivnosti', () => {
-    expect(niceMax(0)).toBe(1);
-    expect(niceMax(7)).toBe(10);
-    expect(niceMax(13)).toBe(20);
-    expect(niceMax(40)).toBe(50);
-    expect(niceMax(100)).toBe(100);
   });
 });
