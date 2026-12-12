@@ -23,8 +23,11 @@
       (pixelInfo)="openInfo($event)"
       (hover)="onHover($event)"
     >
-      @if (mode() === 'view' && heatmapOn()) {
+      @if (mode() === 'view' && heatmapOn() && !replay.active()) {
         <app-heatmap-layer />
+      }
+      @if (replay.active()) {
+        <app-replay-layer />
       }
       <app-zone-layer [hidden]="!zonesOn() && !zones.selecting()" />
     </app-canvas-view>
@@ -41,7 +44,9 @@
       }
     </div>
 
-    @if (hover(); as h) {
+    @if (replay.active()) {
+      <div class="hover-chip" aria-live="off">Replay · {{ replay.time() | date: 'dd.MM. HH:mm:ss' }}</div>
+    } @else if (hover(); as h) {
       <div class="hover-chip" aria-live="off">
         <span class="chip-swatch" [style.background]="hoverHex()"></span>
         ({{ h.x }}, {{ h.y }})

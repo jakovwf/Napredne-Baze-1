@@ -4,20 +4,18 @@ import { patchState, signalStore, withMethods, withState } from '@ngrx/signals';
 import { ReplayApi } from './replay-api';
 import { ReplayPlayer, advanceTime, playableUntil, type ReplaySpeed } from './replay-logic';
 
-/** kad u redu ostane manje poteza od ovoga, sledeća stranica se učitava u pozadini */
 export const PREFETCH_BELOW = 1500;
+export const END_PAUSE_MS = 1000;
 
 interface ReplayState {
   status: 'idle' | 'loading' | 'ready' | 'empty' | 'error';
   range: ReplayRange | null;
-  /** trenutno vreme replay-a (ms) */
   time: number;
   playing: boolean;
   speed: ReplaySpeed;
-  /** reprodukcija čeka sledeću stranicu poteza */
   buffering: boolean;
-  /** raste pri svakoj promeni piksela; komponenta tada ponovo iscrtava */
   frame: number;
+  active: boolean;
 }
 
 const initialState: ReplayState = {
@@ -25,12 +23,12 @@ const initialState: ReplayState = {
   range: null,
   time: 0,
   playing: false,
-  speed: 100,
+  speed: 1000,
   buffering: false,
   frame: 0,
+  active: false,
 };
 
-/** replay crteža: stanje u signalima, bafer platna u ReplayPlayer-u (van store-a) */
 export const ReplayStore = signalStore(
   { providedIn: 'root' },
   withState(initialState),
@@ -38,12 +36,23 @@ export const ReplayStore = signalStore(
     let player: ReplayPlayer | null = null;
     let cursor: string | null = null;
     let loadingMore: Promise<void> | null = null;
-    /** svako premotavanje dobija novi broj; zastareli odgovori se odbacuju */
     let seekId = 0;
+    let runId = 0;
+    let endTimer: ReturnType<typeof setTimeout> | undefined;
+
+    function clearEndTimer(): void {
+      if (endTimer) clearTimeout(endTimer);
+      endTimer = undefined;
+    }
+
+    function stop(): void {
+      runId++;
+      clearEndTimer();
+      patchState(store, { active: false, playing: false, buffering: false });
+    }
 
     const end = () => store.range()?.to ?? 0;
 
-    /** sledeća stranica poteza; najviše jedan zahtev odjednom */
     function loadMore(id: number): Promise<void> {
       if (!cursor || loadingMore) return loadingMore ?? Promise.resolve();
       const from = cursor;
@@ -63,9 +72,9 @@ export const ReplayStore = signalStore(
       return loadingMore;
     }
 
-    /** premotavanje: snapshot za t, pa potezi od snapshot-a do t primenjeni odjednom */
     async function seek(t: number): Promise<void> {
       const id = ++seekId;
+      clearEndTimer();
       const range = store.range();
       if (range?.from != null && range.to != null) {
         t = Math.min(Math.max(t, range.from), range.to);
@@ -89,32 +98,45 @@ export const ReplayStore = signalStore(
       }
     }
 
-    return {
-      async init(): Promise<void> {
-        patchState(store, { status: 'loading', playing: false });
-        try {
-          const range = await api.range();
-          if (range.from === null || range.to === null) {
-            patchState(store, { status: 'empty', range });
-            return;
-          }
-          patchState(store, { range });
-          await seek(range.from);
-        } catch {
-          patchState(store, { status: 'error' });
+    async function init(): Promise<void> {
+      patchState(store, { status: 'loading', playing: false });
+      try {
+        const range = await api.range();
+        if (range.from === null || range.to === null) {
+          patchState(store, { status: 'empty', range });
+          return;
         }
-      },
+        patchState(store, { range });
+        await seek(range.from);
+      } catch {
+        patchState(store, { status: 'error' });
+      }
+    }
 
+    function play(): void {
+      if (store.status() !== 'ready') return;
+      clearEndTimer();
+      if (!cursor && store.time() >= end()) void seek(store.range()?.from ?? 0);
+      patchState(store, { playing: true });
+    }
+
+    return {
+      init,
       seek,
+      play,
+      stop,
 
-      play(): void {
-        if (store.status() !== 'ready') return;
-        // sa kraja kreće ispočetka
-        if (!cursor && store.time() >= end()) void seek(store.range()?.from ?? 0);
-        patchState(store, { playing: true });
+      async start(): Promise<void> {
+        const run = ++runId;
+        clearEndTimer();
+        await init();
+        if (run !== runId || store.status() !== 'ready') return;
+        patchState(store, { active: true });
+        play();
       },
 
       pause(): void {
+        clearEndTimer();
         patchState(store, { playing: false });
       },
 
@@ -122,7 +144,6 @@ export const ReplayStore = signalStore(
         patchState(store, { speed });
       },
 
-      /** jedan korak reprodukcije (poziva se iz requestAnimationFrame) */
       tick(realMs: number): void {
         if (!store.playing() || store.status() !== 'ready' || !player) return;
         const limit = playableUntil(player.loadedUntil, cursor !== null, end());
@@ -136,10 +157,10 @@ export const ReplayStore = signalStore(
           playing: !ended,
           frame: applied > 0 ? store.frame() + 1 : store.frame(),
         });
+        if (ended && store.active()) endTimer = setTimeout(stop, END_PAUSE_MS);
         if (cursor && player.pending < PREFETCH_BELOW) void loadMore(seekId);
       },
 
-      /** bafer za iscrtavanje (null pre prvog učitavanja) */
       player(): ReplayPlayer | null {
         return player;
       },

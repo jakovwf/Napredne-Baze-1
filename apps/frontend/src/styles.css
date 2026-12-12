@@ -2,6 +2,15 @@
 @import '@fontsource/pixelify-sans/600.css';
 @import '@fontsource/press-start-2p/400.css';
 
+@font-face {
+  font-family: 'PB Digits';
+  src: url('@fontsource/press-start-2p/files/press-start-2p-latin-400-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  size-adjust: 64%;
+  unicode-range: U+0030-0039;
+}
+
 :root {
   --pb-bg: #121318;
   --pb-panel: #1b1d26;
@@ -24,7 +33,7 @@ body {
 }
 
 body {
-  font-family: 'Pixelify Sans', system-ui, sans-serif;
+  font-family: 'PB Digits', 'Pixelify Sans', system-ui, sans-serif;
   background: var(--pb-bg);
 }
 

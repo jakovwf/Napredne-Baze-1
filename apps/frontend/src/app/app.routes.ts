@@ -21,9 +21,5 @@ export const routes: Routes = [
     path: 'zones',
     loadComponent: () => import('./pages/zones-history/zones-history').then((m) => m.ZonesHistory),
   },
-  {
-    path: 'replay',
-    loadComponent: () => import('./pages/replay-page/replay-page').then((m) => m.ReplayPage),
-  },
   { path: '**', redirectTo: '' },
 ];

@@ -15,9 +15,6 @@
       <a class="nav-link" routerLink="/zones" routerLinkActive="active" ariaCurrentWhenActive="page">
         Zone
       </a>
-      <a class="nav-link" routerLink="/replay" routerLinkActive="active" ariaCurrentWhenActive="page">
-        Replay
-      </a>
     </nav>
 
     <span class="spacer"></span>
@@ -25,7 +22,7 @@
     <app-online-count class="online" />
 
     @if (auth.status() === 'authenticated') {
-      @if (wallet.balance() !== null) {
+      @if (wallet.balance() !== null && auth.user()?.role !== 'admin') {
         <span class="credits" title="Tvoji krediti">{{ wallet.balance() }} kr</span>
       }
       <button mat-button type="button" [matMenuTriggerFor]="userMenu" class="user-btn">

@@ -1,10 +1,12 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   inject,
   signal,
 } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { MatDialog } from '@angular/material/dialog';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -16,6 +18,8 @@ import { CanvasView, PixelPos } from '../../canvas/canvas-view/canvas-view';
 import { CooldownStore } from '../../canvas/cooldown.store';
 import { CanvasMode, SidePanel } from '../../canvas/side-panel/side-panel';
 import { HeatmapLayer } from '../../stats/heatmap-layer/heatmap-layer';
+import { ReplayLayer } from '../../replay/replay-layer/replay-layer';
+import { ReplayStore } from '../../replay/replay.store';
 import { PixelHistoryDialog } from '../../canvas/pixel-history-dialog/pixel-history-dialog';
 import { placeErrorMessage } from '../../canvas/place-errors';
 import { ChatPanel } from '../../chat/chat-panel/chat-panel';
@@ -40,6 +44,8 @@ interface HoverInfo {
     ChatPanel,
     ZoneLayer,
     HeatmapLayer,
+    ReplayLayer,
+    DatePipe,
     MatProgressBar,
   ],
   templateUrl: './canvas-page.html',
@@ -55,6 +61,7 @@ export class CanvasPage {
   private readonly wallet = inject(WalletStore);
   private readonly dialog = inject(MatDialog);
   private readonly snack = inject(MatSnackBar);
+  protected readonly replay = inject(ReplayStore);
 
   protected readonly palette = computed(() => this.canvas.config()?.palette ?? PALETTE);
   protected readonly selectedColor = signal(5);
@@ -80,9 +87,14 @@ export class CanvasPage {
     return canPaint ? (this.palette()[this.selectedColor()] ?? null) : null;
   });
 
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.replay.stop());
+  }
+
   protected setMode(mode: CanvasMode): void {
     this.mode.set(mode);
     if (mode === 'view') this.zones.cancelSelecting();
+    else this.replay.stop();
   }
 
   protected onHover(pos: PixelPos | null): void {

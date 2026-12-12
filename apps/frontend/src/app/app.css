@@ -118,10 +118,25 @@
     display: none;
   }
 
+  .nav {
+    flex-shrink: 0;
+  }
+
   .toolbar [mat-button],
   .toolbar [mat-flat-button] {
     flex-shrink: 0;
     min-width: 0;
     padding: 0 8px;
+  }
+
+  .toolbar .user-btn {
+    flex-shrink: 1;
+    overflow: hidden;
+  }
+}
+
+@media (max-width: 480px) {
+  .toolbar .register-btn {
+    display: none;
   }
 }

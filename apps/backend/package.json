@@ -19,7 +19,7 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "lint:fix": "eslint \"{src,test}/**/*.ts\" --fix",
     "start:api": "cross-env APP_ROLE=api nest start --watch",
-    "start:worker": "cross-env APP_ROLE=worker nest start --watch"
+    "start:worker": "cross-env APP_ROLE=worker nest start --watch -p tsconfig.worker.json"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

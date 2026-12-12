@@ -38,11 +38,12 @@
 }
 
 .selection {
-  outline: calc(2px * var(--inv-scale, 1)) dashed #fff;
-  background: rgba(255, 255, 255, 0.18);
+  outline: calc(2px * var(--inv-scale, 1)) dashed #000;
+  box-shadow: 0 0 0 calc(2px * var(--inv-scale, 1)) #fff;
+  background: rgba(0, 211, 221, 0.25);
 }
 
 .selection.invalid {
-  outline-color: #ff5252;
-  background: rgba(255, 82, 82, 0.2);
+  outline-color: #e50000;
+  background: rgba(229, 0, 0, 0.25);
 }

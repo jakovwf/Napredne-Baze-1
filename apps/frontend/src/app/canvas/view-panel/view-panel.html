@@ -1,5 +1,55 @@
 <section>
   <h2>Replay</h2>
+
+  <button mat-flat-button type="button" (click)="toggleReplay()">
+    @if (!replay.active()) {
+      ▶ Pusti od početka
+    } @else if (replay.playing()) {
+      ❚❚ Pauza
+    } @else {
+      ▶ Nastavi
+    }
+  </button>
+  @if (replay.active()) {
+    <button mat-stroked-button type="button" (click)="replay.stop()">■ Nazad uživo</button>
+  }
+
+  <mat-button-toggle-group
+    class="speeds"
+    aria-label="Brzina"
+    hideSingleSelectionIndicator
+    [value]="replay.speed()"
+    (change)="setSpeed($event.value)"
+  >
+    @for (s of speeds; track s) {
+      <mat-button-toggle [value]="s">×{{ s }}</mat-button-toggle>
+    }
+  </mat-button-toggle-group>
+
+  @if (replay.active() && replay.range(); as range) {
+    <input
+      class="slider"
+      type="range"
+      aria-label="Vreme replay-a"
+      [min]="range.from"
+      [max]="range.to"
+      step="1000"
+      [value]="replay.time()"
+      (change)="onSeek($event)"
+    />
+    <span class="time" role="status">{{ replay.time() | date: 'dd.MM.yyyy. HH:mm:ss' }}</span>
+  }
+
+  @if (replay.status() === 'loading' || replay.buffering()) {
+    <span class="note">učitavam…</span>
+    <mat-progress-bar mode="indeterminate" />
+  }
+  @if (replay.status() === 'empty') {
+    <p class="note">Još nema sačuvanih podataka za replay.</p>
+  }
+  @if (replay.status() === 'error') {
+    <p class="error" role="alert">Replay nije učitan.</p>
+  }
 </section>
 
 <section>
