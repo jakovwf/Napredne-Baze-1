@@ -1,6 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  HEATMAP_CELL_SIZE,
   PALETTE,
   type CanvasStatus,
   type PixelPlaceError,
@@ -17,7 +16,6 @@ export type PlaceOutcome =
       version: number;
       streamId: string;
       cooldownMs: number;
-      /** krediti posle poteza; nema ih za admina */
       balance?: number;
     }
   | {
@@ -25,9 +23,6 @@ export type PlaceOutcome =
       error: PixelPlaceError;
       retryInMs?: number;
       lockId?: string;
-      /** PIXEL_OWNED: vlasnik i kraj vlasništva (epoch ms) */
-      ownerName?: string;
-      ownedUntil?: number;
     };
 
 export interface CanvasSnapshot {
@@ -43,7 +38,6 @@ export interface CanvasConfig {
   cooldownMs: number;
   status: CanvasStatus;
   palette: readonly string[];
-  /** najveća površina zone u pikselima */
   zoneMaxArea: number;
 }
 
@@ -52,7 +46,6 @@ const LUA_ERRORS: Record<string, PixelPlaceError> = {
   ERR_COOLDOWN: 'COOLDOWN',
   ERR_ZONE_LOCKED: 'ZONE_LOCKED',
   ERR_INVALID_COORDS: 'INVALID_COORDS',
-  ERR_PIXEL_OWNED: 'PIXEL_OWNED',
 };
 
 @Injectable()
@@ -63,7 +56,6 @@ export class CanvasService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
-  /** koordinate proverava skripta (dimenzije su u Redisu), a boju ovde */
   async placePixel(
     user: PublicUser,
     x: number,
@@ -74,7 +66,6 @@ export class CanvasService {
       return { ok: false, error: 'INVALID_COLOR' };
     }
 
-    // atomično: provera i upis poteza
     const res = (await this.lua.run(
       'place_pixel',
       [
@@ -87,8 +78,6 @@ export class CanvasService {
         RedisKeys.configCanvas(),
         RedisKeys.canvasUpdates(),
         RedisKeys.walletBalances(),
-        RedisKeys.heatCells(),
-        RedisKeys.pixelOwners(),
       ],
       [
         user.id,
@@ -100,7 +89,6 @@ export class CanvasService {
         user.role,
         this.config.market.startCredits,
         this.config.market.earnPerMove,
-        HEATMAP_CELL_SIZE,
       ],
     )) as [string, string | number, (string | number)?, number?, number?];
 
@@ -121,18 +109,9 @@ export class CanvasService {
     if (code === 'ERR_ZONE_LOCKED') {
       return { ok: false, error, lockId: String(a) };
     }
-    if (code === 'ERR_PIXEL_OWNED') {
-      return {
-        ok: false,
-        error,
-        ownerName: String(a),
-        ownedUntil: Number(version),
-      };
-    }
     return { ok: false, error };
   }
 
-  /** platno i verzija u jednom MULTI-ju, da budu konzistentan par */
   async getSnapshot(): Promise<CanvasSnapshot | null> {
     const res = await this.redis.client
       .multi()
@@ -152,13 +131,11 @@ export class CanvasService {
   }
 
   async getStatus(): Promise<CanvasStatus> {
-    // status platna; sve osim "ready" znači da platno nije spremno
     const s = await this.redis.client.get(RedisKeys.canvasStatus());
     return s === 'ready' ? 'ready' : 'recovering';
   }
 
   async getConfig(): Promise<CanvasConfig> {
-    // dimenzije i cooldown iz konfiguracije platna u Redisu
     const [w, h, cd] = await this.redis.client.hmget(
       RedisKeys.configCanvas(),
       'width',

@@ -8,7 +8,6 @@ import { CanvasGateway } from './canvas.gateway';
 import { CanvasService } from './canvas.service';
 import { RecoveryService } from './recovery.service';
 
-/** samo za APP_ROLE=api */
 @Module({
   imports: [AuthModule, SnapshotModule, ZoneLocksModule, MarketStateModule],
   controllers: [CanvasController],

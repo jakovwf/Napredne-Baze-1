@@ -23,7 +23,6 @@ const mkUser = (role: 'user' | 'admin' = 'user'): TestUser => ({
   role,
 });
 
-/** zahteva pokrenut Redis; koristi db 1 (vidi setup-int-env.ts) */
 describe('lua skripte (integration)', () => {
   let app: INestApplication;
   let redis: RedisService;
@@ -68,10 +67,8 @@ describe('lua skripte (integration)', () => {
         RedisKeys.configCanvas(),
         RedisKeys.canvasUpdates(),
         RedisKeys.walletBalances(),
-        RedisKeys.heatCells(),
-        RedisKeys.pixelOwners(),
       ],
-      [user.id, user.username, x, y, color, nowMs, user.role, 500, 1, 10],
+      [user.id, user.username, x, y, color, nowMs, user.role, 500, 1],
     ) as Promise<(string | number)[]>;
 
   const pixelAt = async (x: number, y: number) => {
@@ -153,7 +150,7 @@ describe('lua skripte (integration)', () => {
       ]) {
         expect(await place(u, x, y, 1)).toEqual(['ERR_INVALID_COORDS']);
       }
-      expect((await place(u, W - 1, H - 1, 1))[0]).toBe('OK'); // poslednji piksel je u opsegu
+      expect((await place(u, W - 1, H - 1, 1))[0]).toBe('OK');
       expect(await redis.client.get(RedisKeys.canvasVersion())).toBe('1');
     });
 
@@ -191,7 +188,7 @@ describe('lua skripte (integration)', () => {
       expect(await pixelAt(5, 5)).toBe(0);
       expect((await place(owner, 5, 5, 1))[0]).toBe('OK');
       expect((await place(mkUser('admin'), 6, 6, 1))[0]).toBe('OK');
-      expect((await place(other, 20, 20, 1))[0]).toBe('OK'); // van zone
+      expect((await place(other, 20, 20, 1))[0]).toBe('OK');
 
       await redis.client.del(RedisKeys.zonesActive());
       await redis.client.zadd(
@@ -199,7 +196,7 @@ describe('lua skripte (integration)', () => {
         Date.now() - 1000,
         `${lockId}|0|0|10|10|${owner.id}`,
       );
-      expect((await place(mkUser(), 7, 7, 1))[0]).toBe('OK'); // zona je istekla
+      expect((await place(mkUser(), 7, 7, 1))[0]).toBe('OK');
     });
 
     it('50 paralelnih poteza istog korisnika: tačno jedan uspeh', async () => {
@@ -225,7 +222,7 @@ describe('lua skripte (integration)', () => {
       await redis.client.set(key, 'moj-token', 'PX', 30_000);
 
       expect(await release(key, 'tudji-token')).toBe(0);
-      expect(await redis.client.get(key)).toBe('moj-token'); // lock ostaje
+      expect(await redis.client.get(key)).toBe('moj-token');
 
       expect(await release(key, 'moj-token')).toBe(1);
       expect(await redis.client.exists(key)).toBe(0);

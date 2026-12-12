@@ -1,16 +1,11 @@
 import {
   MARKET_EARN_PER_MOVE_DEFAULT,
-  MARKET_OWNERSHIP_MINUTES_DEFAULT,
   MARKET_START_CREDITS_DEFAULT,
   ZONE_MAX_ACTIVE_DEFAULT,
   ZONE_MAX_AREA_DEFAULT,
   ZONE_MAX_PER_USER_DEFAULT,
 } from '@pixelboard/shared';
 
-/**
- * da li je Origin zahteva dozvoljen: prazna lista znači bez provere (sve ide preko istog
- * nginx-a, isti origin), a zahtev bez Origin zaglavlja nije iz browsera (npr. botovi)
- */
 export function isOriginAllowed(
   origin: string | undefined,
   allowed: readonly string[],
@@ -21,7 +16,6 @@ export function isOriginAllowed(
 export const APP_ROLES = ['api', 'worker'] as const;
 export type AppRole = (typeof APP_ROLES)[number];
 
-/** token za injektovanje tipizirane konfiguracije */
 export const APP_CONFIG = Symbol('APP_CONFIG');
 
 export interface AppConfig {
@@ -39,21 +33,16 @@ export interface AppConfig {
   persister: { batchSize: number; blockMs: number; claimIdleMs: number };
   snapshot: { minMoves: number; intervalMs: number; keep: number };
   zones: { maxArea: number; maxPerUser: number; maxActive: number };
-  /** ownershipMs: koliko traje vlasništvo nad kupljenim pikselom */
-  market: { startCredits: number; earnPerMove: number; ownershipMs: number };
-  /** pokušaja registracije po IP adresi na sat */
+  market: { startCredits: number; earnPerMove: number };
   registerRateLimit: number;
   cookieSecure: boolean;
-  /** broj proxy-ja ispred api-ja kojima se veruje X-Forwarded-For (0 = nijednom) */
   trustProxy: number;
-  /** dozvoljeni Origin-i (npr. https://board.example.com); prazno = bez provere */
   allowedOrigins: string[];
   admin: { username: string; password: string };
 }
 
 type Env = Record<string, string | undefined>;
 
-/** čita i proverava okruženje; sve greške se skupljaju u jednu poruku */
 export function loadConfig(env: Env): AppConfig {
   const errors: string[] = [];
 
@@ -156,10 +145,6 @@ export function loadConfig(env: Env): AppConfig {
         0,
       ),
       earnPerMove: int('MARKET_EARN_PER_MOVE', MARKET_EARN_PER_MOVE_DEFAULT, 0),
-      // u promenljivoj je u minutima (za demo npr. 2), ovde u milisekundama
-      ownershipMs:
-        int('MARKET_OWNERSHIP_MINUTES', MARKET_OWNERSHIP_MINUTES_DEFAULT, 1) *
-        60_000,
     },
     registerRateLimit: int('REGISTER_RATE_LIMIT', 5, 1),
     cookieSecure: bool('COOKIE_SECURE', false),

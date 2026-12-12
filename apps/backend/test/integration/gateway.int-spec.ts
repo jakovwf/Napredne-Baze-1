@@ -3,10 +3,9 @@ import { Test } from '@nestjs/testing';
 import type {
   ClientToServerEvents,
   PixelBatchPayload,
-  PixelsPurchasedPayload,
   ServerToClientEvents,
 } from '@pixelboard/shared';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { io, type Socket } from 'socket.io-client';
@@ -16,13 +15,11 @@ import { AppModule } from '../../src/app.module';
 import { CassandraService } from '../../src/cassandra/cassandra.service';
 import { RecoveryService } from '../../src/canvas/recovery.service';
 import { configureApp } from '../../src/configure-app';
-import { MarketService } from '../../src/market/market.service';
 import { RedisService } from '../../src/redis/redis.service';
 import { flushTestDb } from './helpers';
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
 
-/** zahteva pokrenute Redis i Cassandru; koristi Redis db 1 (vidi setup-int-env.ts) */
 describe('canvas gateway (integration)', () => {
   let appA: INestApplication;
   let appB: INestApplication;
@@ -44,7 +41,6 @@ describe('canvas gateway (integration)', () => {
     return app;
   }
 
-  /** registruje, prijavljuje i vraća Cookie zaglavlje sesije */
   async function loginCookie(): Promise<string> {
     const username = `g_${randomBytes(5).toString('hex')}`;
     usernames.push(username);
@@ -99,7 +95,6 @@ describe('canvas gateway (integration)', () => {
     await appB.get(RecoveryService).settled();
     await flushTestDb(redis.client);
     await appA.get(RecoveryService).ensureReady();
-    // kratak cooldown da test može više puta da boji
     await redis.client.hset('config:canvas', 'cooldown_ms', 100);
   });
 
@@ -119,7 +114,7 @@ describe('canvas gateway (integration)', () => {
   it('prijavljen klijent boji piksel, a dva klijenta dobijaju pixel:batch', async () => {
     const cookie = await loginCookie();
     const placer = await connect(appA, cookie);
-    const watcher = await connect(appA); // gost samo posmatra
+    const watcher = await connect(appA);
 
     const b1 = nextBatch(placer);
     const b2 = nextBatch(watcher);
@@ -128,7 +123,6 @@ describe('canvas gateway (integration)', () => {
       y: 6,
       color: 4,
     });
-    // ack nosi i krediti posle poteza; njih proverava wallet.int-spec
     expect(ack).toMatchObject({ ok: true, cooldownMs: 100 });
 
     const [p1, p2] = await Promise.all([b1, b2]);
@@ -200,35 +194,6 @@ describe('canvas gateway (integration)', () => {
     const batch = await first;
     expect(batch.p).toEqual([[10, 11, 7]]);
     await new Promise((r) => setTimeout(r, 200));
-    expect(received).toHaveLength(1); // nije duplirano kroz adapter
-  });
-
-  it('kupovina piksela sa A stiže klijentu na B kao market:purchased, tačno jednom', async () => {
-    const onB = await connect(appB);
-    const received: PixelsPurchasedPayload[] = [];
-    onB.on('market:purchased', (p) => received.push(p));
-
-    const buyer = {
-      id: randomUUID(),
-      username: 'kupac',
-      role: 'user' as const,
-    };
-    const res = await appA
-      .get(MarketService)
-      .buy(buyer, { x1: 20, y1: 10, x2: 21, y2: 10 }, 1000);
-    if (!res.ok) throw new Error(`kupovina nije uspela: ${res.error}`);
-
-    await new Promise((r) => setTimeout(r, 300));
-    expect(received).toEqual([
-      {
-        x1: 20,
-        y1: 10,
-        x2: 21,
-        y2: 10,
-        ownerId: buyer.id,
-        ownerName: 'kupac',
-        expiresAt: res.expiresAt,
-      },
-    ]);
+    expect(received).toHaveLength(1);
   });
 });

@@ -24,8 +24,7 @@ const limits = {
   colors: 32,
 };
 
-/** zahteva Redis (db 1) i Cassandru (keyspace pixelboard_test) */
-describe('krediti i heat (integration)', () => {
+describe('krediti (integration)', () => {
   let app: INestApplication;
   let redis: RedisService;
   let cassandra: CassandraService;
@@ -40,9 +39,6 @@ describe('krediti i heat (integration)', () => {
 
   const balanceOf = async (uid: string) =>
     redis.client.hget(RedisKeys.walletBalances(), uid);
-
-  const heatOf = async (cell: string) =>
-    Number((await redis.client.hget(RedisKeys.heatCells(), cell)) ?? 0);
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -68,30 +64,25 @@ describe('krediti i heat (integration)', () => {
     await app.close();
   });
 
-  it('potez donosi kredit i uvećava heat ćelije; odbijen potez ne menja ništa', async () => {
+  it('potez donosi kredit; odbijen potez ne menja ništa', async () => {
     const u = user();
-    const before = await heatOf('1:0');
 
     const first = await canvas.placePixel(u, 12, 3, 1);
     expect(first).toMatchObject({ ok: true, balance: 501 });
-    // drugi potez odmah: cooldown
     expect(await canvas.placePixel(u, 13, 3, 1)).toMatchObject({
       ok: false,
       error: 'COOLDOWN',
     });
 
     expect(await balanceOf(u.id)).toBe('501');
-    expect(await heatOf('1:0')).toBe(before + 1);
   });
 
-  it('admin ne zarađuje, ali njegov potez ulazi u heat', async () => {
+  it('admin ne zarađuje', async () => {
     const admin = user('admin');
-    const before = await heatOf('0:0');
     const res = await canvas.placePixel(admin, 1, 1, 1);
     expect(res.ok).toBe(true);
     expect(res).not.toHaveProperty('balance');
     expect(await balanceOf(admin.id)).toBeNull();
-    expect(await heatOf('0:0')).toBe(before + 1);
   });
 
   it('GET /api/wallet: gost 401, novi korisnik ima početne kredite', async () => {
@@ -147,7 +138,7 @@ describe('krediti i heat (integration)', () => {
     expect(res.first()?.['balance']).toBe(600);
   });
 
-  it('posle gubitka Redisa krediti i heat se vraćaju iz Cassandre', async () => {
+  it('posle gubitka Redisa krediti se vraćaju iz Cassandre', async () => {
     const uid = randomUUID();
     const move = parseMove(
       `${Date.now()}-0`,
@@ -156,19 +147,12 @@ describe('krediti i heat (integration)', () => {
     );
     const writer = new MoveWriter(cassandra);
     await writer.writeFacts([move]);
-    await cassandra.client.execute(
-      'UPDATE heatmap_total SET moves = moves + 1 WHERE grid = ? AND cell_x = ? AND cell_y = ?',
-      ['10x10', 2, 0],
-      { prepare: true },
-    );
 
     await flushTestDb(redis.client);
     await recovery.ensureReady();
 
     expect(await balanceOf(uid)).toBe('777');
-    expect(await heatOf('2:0')).toBeGreaterThanOrEqual(1);
 
-    // potez se briše da ga oporavak u drugim testovima ne bi ponovio na platnu
     await cassandra.execute(
       'DELETE FROM moves_by_time WHERE bucket = ? AND placed_at = ? AND seq = ?',
       [move.bucket, move.placedAt, move.seq],

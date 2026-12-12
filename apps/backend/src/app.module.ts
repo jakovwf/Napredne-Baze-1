@@ -12,9 +12,7 @@ import { ZonesModule } from './zones/zones.module';
 import { ReplayModule } from './replay/replay.module';
 import { StatsModule } from './stats/stats.module';
 import { WalletModule } from './market/wallet.module';
-import { MarketModule } from './market/market.module';
 
-/** modul za APP_ROLE=api */
 @Module({
   imports: [
     ConfigModule,
@@ -30,7 +28,6 @@ import { MarketModule } from './market/market.module';
     ReplayModule,
     StatsModule,
     WalletModule,
-    MarketModule,
   ],
 })
 export class AppModule {}

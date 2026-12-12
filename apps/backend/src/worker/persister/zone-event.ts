@@ -1,7 +1,6 @@
 import type { ZoneReleaseReason } from '@pixelboard/shared';
 import type { Statement } from './move-writer';
 
-/** događaj zone iz stream:events (pišu ga lock_zone.lua i unlock_zone.lua) */
 export interface ZoneEvent {
   type: 'zone_locked' | 'zone_released';
   zoneId: string;
@@ -13,7 +12,6 @@ export interface ZoneEvent {
   y2: number;
   lockedAt: Date;
   expiresAt: Date;
-  /** samo za zone_released */
   releasedAt?: Date;
   reason?: ZoneReleaseReason;
 }
@@ -22,6 +20,21 @@ export class InvalidEventError extends Error {}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ACTIVE_SCOPE = 'main';
+
+export function fieldOf(fields: string[], name: string): string | undefined {
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    if (fields[i] === name) return fields[i + 1];
+  }
+  return undefined;
+}
+
+export function streamMs(streamId: string): number {
+  const ms = Number(streamId.split('-')[0]);
+  if (!Number.isFinite(ms)) {
+    throw new InvalidEventError(`neispravan ID poruke "${streamId}"`);
+  }
+  return ms;
+}
 
 function num(map: Map<string, string>, name: string): number {
   const v = Number(map.get(name));
@@ -33,7 +46,6 @@ function num(map: Map<string, string>, name: string): number {
   return v;
 }
 
-/** baca InvalidEventError za poruku koja ne može da se obradi */
 export function parseZoneEvent(fields: string[]): ZoneEvent {
   const map = new Map<string, string>();
   for (let i = 0; i + 1 < fields.length; i += 2)
@@ -71,20 +83,13 @@ export function parseZoneEvent(fields: string[]): ZoneEvent {
   return event;
 }
 
-/** 'YYYY-MM' (UTC) mesec zaključavanja, particija zone_locks_by_month */
 export function monthKey(d: Date): string {
   return d.toISOString().slice(0, 7);
 }
 
-/**
- * upiti za jedan događaj. svi su idempotentni: ključ reda je (mesec, locked_at, zone_id),
- * odnosno (owner_id, locked_at, zone_id), pa ponovljena isporuka piše isti red.
- * zaključavanje ne piše released_* kolone, pa ni zakasnelo zaključavanje ne briše oslobađanje.
- */
 export function zoneEventStatements(
   e: ZoneEvent,
   now = Date.now(),
-  /** zona se oslobađa u istom batch-u: bez upisa u aktivne (upisi u batch-u idu konkurentno) */
   skipActive = false,
 ): Statement[] {
   const month = monthKey(e.lockedAt);
@@ -118,7 +123,6 @@ export function zoneEventStatements(
         ],
       },
     ];
-    // red živi tačno do isteka zone (TTL je preostalo vreme, jer upis kasni za zaključavanjem)
     const ttl = Math.ceil((e.expiresAt.getTime() - now) / 1000);
     if (ttl > 0 && !skipActive) {
       out.push({

@@ -20,15 +20,9 @@ import { SnapshotMeta, SnapshotsService } from '../snapshot/snapshots.service';
 import { ZoneLocksService } from '../zone-locks/zone-locks.service';
 import { CanvasGateway } from './canvas.gateway';
 
-const LOCK_PX = 600_000; // 10 min, dovoljno da oporavak stane; bez obnavljanja
+const LOCK_PX = 600_000;
 const CHECK_EVERY_MS = 5_000;
 
-/**
- * inicijalizacija i oporavak platna i aktivnih zona. kad `canvas:main` ne postoji ili status nije `ready`
- * (prvi start ili gubitak Redisa), platno se vraća iz poslednjeg upotrebljivog snapshot-a
- * u Cassandri plus replay poteza posle njega. radi pod lock-om `lock:recovery`, pri startu
- * i periodično na ~5 s, u pozadini (ne blokira start api-ja).
- */
 @Injectable()
 export class RecoveryService
   implements OnApplicationBootstrap, OnModuleDestroy
@@ -37,7 +31,6 @@ export class RecoveryService
   private timer?: NodeJS.Timeout;
   private running?: Promise<void>;
 
-  /** koliko puta je ova instanca postavila platno (za testove) */
   recoveries = 0;
 
   constructor(
@@ -60,7 +53,6 @@ export class RecoveryService
     if (this.timer) clearInterval(this.timer);
   }
 
-  /** jedna provera; ne preklapa se sa prethodnom, a greška se samo loguje (sledeći tik ponavlja) */
   check(): Promise<void> {
     this.running ??= this.ensureReady()
       .catch((err: Error) =>
@@ -72,17 +64,14 @@ export class RecoveryService
     return this.running;
   }
 
-  /** čeka završetak provere koja je u toku (za testove) */
   async settled(): Promise<void> {
     await this.running;
   }
 
-  /** ako platno nije spremno, preuzima lock i vraća ga; ko ne dobije lock ne radi ništa */
   async ensureReady(): Promise<void> {
     if ((await this.isReady()) && (await this.market.isLoaded())) return;
 
     const token = randomUUID();
-    // lock: samo jedna instanca vraća platno, ističe sam posle 10 min
     const got = await this.redis.client.set(
       RedisKeys.lockRecovery(),
       token,
@@ -93,15 +82,12 @@ export class RecoveryService
     if (got !== 'OK') return;
 
     try {
-      // pod lock-om ponovo proveri: druga instanca je možda upravo završila
       if (await this.isReady()) {
-        // platno je u redu, fale samo krediti i heat (prvo pokretanje sa marketplace-om)
         await this.market.ensureLoaded();
         return;
       }
       await this.rebuild();
     } finally {
-      // oslobađa lock samo ako ga još drži ova instanca
       await this.lua
         .run('release_lock', [RedisKeys.lockRecovery()], [token])
         .catch(() => undefined);
@@ -123,8 +109,6 @@ export class RecoveryService
 
     const { data, version, source } = await this.restore();
 
-    // prvo podaci i verzija u jednoj transakciji, status ready tek na kraju: dok status nije
-    // ready place_pixel vraća ERR_NOT_READY, a GET /api/canvas 503
     await this.redis.client
       .multi()
       .set(RedisKeys.canvasMain(), data)
@@ -135,10 +119,7 @@ export class RecoveryService
         cooldown_ms: cooldownMs,
       })
       .exec();
-    // aktivne zone iz Cassandre, pre statusa ready: dok status nije ready place_pixel.lua i
-    // lock_zone.lua odbijaju, pa niko ne može da boji u zoni koja još nije vraćena
     const zones = await this.zones.restoreActive();
-    // krediti i heat takođe pre statusa ready: inače bi potez dao nove početne kredite
     await this.market.ensureLoaded();
     await this.setStatus('ready');
 
@@ -148,7 +129,6 @@ export class RecoveryService
     );
   }
 
-  /** snapshot + replay poteza, ili prazno platno uz snapshot #0 kad nema upotrebljivog snapshot-a */
   private async restore(): Promise<{
     data: Buffer;
     version: number;
@@ -156,7 +136,6 @@ export class RecoveryService
   }> {
     const { width, height } = this.config.canvas;
 
-    // najnoviji snapshot prvi; snapshot druge veličine ili neupotrebljiv se preskače
     for (const meta of await this.snapshots.list()) {
       if (meta.width !== width || meta.height !== height) {
         this.logger.warn(
@@ -179,7 +158,6 @@ export class RecoveryService
       };
     }
 
-    // nema upotrebljivog snapshot-a: prazno platno i odmah snapshot #0 (osnova za sledeći oporavak)
     const data = Buffer.alloc(width * height);
     const meta = await this.snapshots.save({
       data,
@@ -196,7 +174,6 @@ export class RecoveryService
     };
   }
 
-  /** replay poteza posle snapshot-a (vidi cursorAfterSnapshot) */
   private async replay(data: Buffer, meta: SnapshotMeta): Promise<number> {
     const { width, height } = this.config.canvas;
     let applied = 0;
@@ -211,7 +188,6 @@ export class RecoveryService
   }
 
   private async setStatus(status: CanvasStatus): Promise<void> {
-    // status platna; klijenti ga dobijaju preko gateway-a
     await this.redis.client.set(RedisKeys.canvasStatus(), status);
     this.gateway.emitStatus(status);
   }

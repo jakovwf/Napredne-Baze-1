@@ -24,11 +24,9 @@ import { RedisKeys } from '../redis/keys';
 import { RedisService } from '../redis/redis.service';
 import { CanvasService } from './canvas.service';
 
-/** socket.data: korisnika postavlja middleware u afterInit (gost nema korisnika) */
 interface SocketData {
   user?: PublicUser;
 }
-/** svi gateway-i dele isti Socket.IO server, pa i ove tipove */
 export type CanvasServer = Server<
   ClientToServerEvents,
   ServerToClientEvents,
@@ -62,14 +60,11 @@ export class CanvasGateway
   ) {}
 
   async afterInit(server: CanvasServer): Promise<void> {
-    // redis adapter: emit-ovi rade preko više api instanci (traži posebne pub i sub konekcije)
     const pub = this.redis.duplicate('io-pub');
     const sub = this.redis.duplicate('io-sub', { maxRetriesPerRequest: null });
     server.adapter(createAdapter(pub, sub));
 
-    // gost se povezuje (vidi platno); bez važeće sesije socket.data.user ostaje prazan
     server.use((socket, next) => {
-      // ALLOWED_ORIGINS: browser sa drugog sajta ne sme da otvori socket sa kolačićem korisnika
       if (
         !isOriginAllowed(
           socket.handshake.headers.origin,
@@ -90,16 +85,13 @@ export class CanvasGateway
     await this.subscribeUpdates();
   }
 
-  /** pub/sub kanal koji puni place_pixel.lua; poruke se skupljaju i šalju u batch-evima */
   private async subscribeUpdates(): Promise<void> {
-    // poseban subscriber: konekcija u subscribe režimu ne sme da izvršava obične komande
     const sub = this.redis.duplicate('canvas-sub', {
       maxRetriesPerRequest: null,
     });
     sub.on('message', (_channel: string, message: string) =>
       this.onUpdate(message),
     );
-    // pretplata na promene platna
     await sub.subscribe(RedisKeys.canvasUpdates());
     this.timer = setInterval(() => this.flush(), BATCH_INTERVAL_MS);
     this.logger.log(`batch promena na svakih ${BATCH_INTERVAL_MS} ms`);
@@ -116,12 +108,9 @@ export class CanvasGateway
     if (this.buffer.v.length === 0 || !this.server) return;
     const batch = this.buffer;
     this.buffer = { v: [], p: [] };
-    // local: samo socketi na ovoj instanci; svaka instanca ima sopstvenu pretplatu,
-    // pa bi običan emit kroz adapter isporučio poruku dvaput klijentima drugih instanci
     this.server.local.emit('pixel:batch', batch);
   }
 
-  /** status platna svim klijentima na svim instancama (kroz adapter) */
   emitStatus(status: CanvasStatus): void {
     this.server?.emit('canvas:status', { status });
   }
@@ -158,8 +147,6 @@ export class CanvasGateway
       error: res.error,
       retryInMs: res.retryInMs,
       lockId: res.lockId,
-      ownerName: res.ownerName,
-      ownedUntil: res.ownedUntil,
     };
   }
 
