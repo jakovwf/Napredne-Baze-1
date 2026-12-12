@@ -3,7 +3,7 @@
 }
 
 .open-btn {
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--pb-shadow-sm);
 }
 
 .panel {
@@ -11,10 +11,9 @@
   flex-direction: column;
   width: min(340px, calc(100vw - 24px));
   height: min(420px, 60dvh);
-  border-radius: 12px;
-  background: rgba(30, 32, 38, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.5);
+  background: var(--pb-panel);
+  border: 2px solid var(--pb-line-soft);
+  box-shadow: var(--pb-shadow);
   overflow: hidden;
 }
 
@@ -91,12 +90,11 @@
   flex: 1;
   min-width: 0;
   padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 0;
+  border: 2px solid var(--pb-line-soft);
   background: rgba(0, 0, 0, 0.25);
   color: inherit;
   font: inherit;
-  /* 16px: iOS ne zumira stranicu pri fokusu */
   font-size: 16px;
 }
 

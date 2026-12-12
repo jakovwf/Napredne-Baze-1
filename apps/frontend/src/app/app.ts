@@ -3,7 +3,7 @@ import { PRESENCE_HEARTBEAT_MS } from '@pixelboard/shared';
 import { MatButton } from '@angular/material/button';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatToolbar } from '@angular/material/toolbar';
-import { Router, RouterLink, RouterOutlet } from '@angular/router';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { CooldownStore } from './canvas/cooldown.store';
 import { AuthStore } from './core/auth/auth.store';
 import { OnlineCount } from './core/presence/online-count/online-count';
@@ -15,6 +15,7 @@ import { WalletStore } from './wallet/wallet.store';
   imports: [
     RouterOutlet,
     RouterLink,
+    RouterLinkActive,
     MatToolbar,
     MatButton,
     MatMenu,

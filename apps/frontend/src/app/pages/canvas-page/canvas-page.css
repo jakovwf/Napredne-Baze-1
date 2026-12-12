@@ -35,20 +35,16 @@
 
 .banner {
   padding: 10px 14px;
-  border-radius: 10px;
-  background: rgba(30, 32, 38, 0.94);
+  border: 2px solid var(--pb-line-soft);
+  background: var(--pb-panel);
   text-align: center;
   font-size: 14px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--pb-shadow);
 }
 
 .banner.warn {
-  border: 1px solid #ffb74d;
+  border-color: var(--pb-warn);
   color: #ffd180;
-}
-
-.banner.info {
-  border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
 .chat {
@@ -65,8 +61,9 @@
   align-items: center;
   gap: 8px;
   padding: 4px 10px;
-  border-radius: 8px;
-  background: rgba(30, 32, 38, 0.92);
+  border: 2px solid var(--pb-line-soft);
+  box-shadow: var(--pb-shadow-sm);
+  background: var(--pb-panel);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
@@ -75,7 +72,7 @@
 .chip-swatch {
   width: 14px;
   height: 14px;
-  border-radius: 3px;
+  border-radius: 2px;
   border: 1px solid rgba(255, 255, 255, 0.4);
 }
 

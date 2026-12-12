@@ -1,17 +1,54 @@
-/* globalni stilovi; material tema je u material-theme.scss */
+@import '@fontsource/pixelify-sans/400.css';
+@import '@fontsource/pixelify-sans/600.css';
+@import '@fontsource/press-start-2p/400.css';
+
+:root {
+  --pb-bg: #121318;
+  --pb-panel: #1b1d26;
+  --pb-panel-hi: #262938;
+  --pb-line: #000;
+  --pb-line-soft: #3a3e52;
+  --pb-accent: #00d3dd;
+  --pb-accent-2: #9e7bff;
+  --pb-warn: #e5d900;
+  --pb-danger: #e50000;
+  --pb-shadow: 4px 4px 0 #000;
+  --pb-shadow-sm: 2px 2px 0 #000;
+}
+
 html,
 body {
   height: 100%;
-  overflow: hidden; /* fiksna visina; platno se pomera samo zoom/pan-om */
+  overflow: hidden;
   overscroll-behavior: none;
 }
 
 body {
-  font-family:
-    Roboto,
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
-  background: #121316;
+  font-family: 'Pixelify Sans', system-ui, sans-serif;
+  background: var(--pb-bg);
+}
+
+html:root h1 {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+html:root [mat-flat-button],
+html:root [mat-stroked-button],
+html:root [matminifab] {
+  border: 2px solid var(--pb-line);
+  box-shadow: var(--pb-shadow-sm);
+}
+
+html:root [mat-stroked-button] {
+  border-color: var(--pb-line-soft);
+}
+
+html:root [mat-flat-button]:active:not(:disabled),
+html:root [mat-stroked-button]:active:not(:disabled),
+html:root [matminifab]:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: none;
 }

@@ -1,32 +1,31 @@
 <div class="app">
   <mat-toolbar class="toolbar">
-    <a class="brand" routerLink="/" aria-label="PixelBoard, početna">PixelBoard</a>
+    <a class="brand" routerLink="/" aria-label="PixelBoard, početna">PIXELBOARD</a>
 
-    <a mat-button routerLink="/zones" class="nav-link">Zone</a>
-    <a mat-button routerLink="/replay" class="nav-link">Replay</a>
-    <a mat-button routerLink="/stats" class="nav-link">Statistika</a>
+    <nav class="nav" aria-label="Glavni meni">
+      <a
+        class="nav-link"
+        routerLink="/"
+        routerLinkActive="active"
+        ariaCurrentWhenActive="page"
+        [routerLinkActiveOptions]="{ exact: true }"
+      >
+        Platno
+      </a>
+      <a class="nav-link" routerLink="/zones" routerLinkActive="active" ariaCurrentWhenActive="page">
+        Zone
+      </a>
+      <a class="nav-link" routerLink="/replay" routerLinkActive="active" ariaCurrentWhenActive="page">
+        Replay
+      </a>
+      <a class="nav-link" routerLink="/stats" routerLinkActive="active" ariaCurrentWhenActive="page">
+        Statistika
+      </a>
+    </nav>
 
     <span class="spacer"></span>
 
     <app-online-count class="online" />
-
-    <span
-      class="conn"
-      [class.ok]="socket.connected()"
-      role="status"
-      [attr.title]="socket.connected() ? 'Povezano' : 'Ponovno povezivanje'"
-    >
-      <span class="dot"></span>
-      <span class="conn-text">
-        {{
-          socket.connected()
-            ? 'Povezano'
-            : socket.everConnected()
-              ? 'Ponovno povezivanje…'
-              : 'Povezivanje…'
-        }}
-      </span>
-    </span>
 
     @if (auth.status() === 'authenticated') {
       @if (wallet.balance() !== null) {
@@ -45,6 +44,9 @@
   </mat-toolbar>
 
   <main class="main">
+    @if (socket.everConnected() && !socket.connected()) {
+      <div class="offline" role="status">Veza je prekinuta, povezujem ponovo…</div>
+    }
     <router-outlet />
   </main>
 </div>

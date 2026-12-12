@@ -1,3 +1,4 @@
 <span class="online" role="status" title="Broj prijavljenih korisnika na platnu">
-  Online: {{ socket.online() ?? '–' }}
+  <span class="square" aria-hidden="true"></span>
+  {{ socket.online() ?? '–' }} online
 </span>

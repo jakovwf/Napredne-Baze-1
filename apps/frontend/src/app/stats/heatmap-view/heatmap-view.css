@@ -7,7 +7,6 @@
 .map {
   width: min(100%, 540px);
   image-rendering: pixelated;
-  border-radius: 4px;
   cursor: crosshair;
 }
 
@@ -21,7 +20,6 @@
 .bar {
   width: 160px;
   height: 10px;
-  border-radius: 4px;
 }
 
 .num {

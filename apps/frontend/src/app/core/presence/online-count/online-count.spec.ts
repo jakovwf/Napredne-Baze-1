@@ -18,14 +18,14 @@ describe('OnlineCount', () => {
     const fixture = TestBed.createComponent(OnlineCount);
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.textContent?.trim()).toBe('Online: –');
+    expect(el.textContent?.trim()).toBe('– online');
 
     online.set(3);
     await fixture.whenStable();
-    expect(el.textContent?.trim()).toBe('Online: 3');
+    expect(el.textContent?.trim()).toBe('3 online');
 
     online.set(0);
     await fixture.whenStable();
-    expect(el.textContent?.trim()).toBe('Online: 0');
+    expect(el.textContent?.trim()).toBe('0 online');
   });
 });
