@@ -59,4 +59,41 @@
       Učitaj još
     </button>
   }
+
+  @if (auth.status() === 'authenticated') {
+    <h2>Moji krediti</h2>
+
+    @if (ledgerError()) {
+      <p class="error" role="alert">{{ ledgerError() }}</p>
+    } @else if (ledger(); as entries) {
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Datum i vreme</th>
+              <th>Opis</th>
+              <th>Iznos</th>
+              <th>Stanje posle</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (e of entries; track e.id) {
+              <tr>
+                <td class="num">{{ e.createdAt | date: 'dd.MM.yyyy. HH:mm' }}</td>
+                <td>{{ description(e) }}</td>
+                <td class="num">{{ e.amount > 0 ? '+' : '' }}{{ e.amount }}</td>
+                <td class="num">{{ e.balanceAfter }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="4" class="empty">Nema transakcija.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <mat-progress-bar mode="indeterminate" />
+    }
+  }
 </section>

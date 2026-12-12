@@ -26,6 +26,11 @@ h1 {
   font: var(--mat-sys-headline-small);
 }
 
+h2 {
+  margin: 12px 0 0;
+  font: var(--mat-sys-title-medium);
+}
+
 mat-progress-bar {
   width: 100%;
 }

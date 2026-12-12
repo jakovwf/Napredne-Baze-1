@@ -11,6 +11,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.price {
+  display: inline-flex;
+  gap: 12px;
+}
+
 .bad {
   color: #ff8a80;
 }

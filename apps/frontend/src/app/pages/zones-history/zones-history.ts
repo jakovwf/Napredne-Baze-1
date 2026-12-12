@@ -1,20 +1,19 @@
 import { DatePipe } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { RouterLink } from '@angular/router';
-import type { ZoneHistoryItem, ZoneHistoryPage } from '@pixelboard/shared';
+import type { LedgerItem, ZoneHistoryItem, ZoneHistoryPage } from '@pixelboard/shared';
 import { firstValueFrom } from 'rxjs';
 import { AuthStore } from '../../core/auth/auth.store';
+import { WalletApi } from '../../wallet/wallet-api';
 
-/** trajanje zone u minutima (kako je zaključana) */
 export function zoneDurationMin(z: ZoneHistoryItem): number {
   return Math.round((z.expiresAt - z.lockedAt) / 60_000);
 }
 
-/** kako se zona završila; bez releasedAt je i dalje aktivna, ili istekla a još neupisana */
 export function zoneEndLabel(z: ZoneHistoryItem, now: number): string {
   if (z.releaseReason === 'manual') return 'otključana';
   if (z.releaseReason === 'admin') return 'otključao admin';
@@ -22,7 +21,10 @@ export function zoneEndLabel(z: ZoneHistoryItem, now: number): string {
   return 'aktivna';
 }
 
-/** istorija zona iz Cassandre, od najnovije, uz "Učitaj još" i "Samo moje" */
+export function ledgerDescription(item: LedgerItem): string {
+  return item.kind === 'zone' ? `Zona ${item.details}` : 'Stara transakcija';
+}
+
 @Component({
   selector: 'app-zones-history',
   imports: [DatePipe, MatButton, MatProgressBar, MatSlideToggle, RouterLink],
@@ -33,22 +35,42 @@ export function zoneEndLabel(z: ZoneHistoryItem, now: number): string {
 export class ZonesHistory {
   protected readonly auth = inject(AuthStore);
   private readonly http = inject(HttpClient);
+  private readonly walletApi = inject(WalletApi);
 
   protected readonly items = signal<ZoneHistoryItem[]>([]);
   protected readonly mine = signal(false);
   protected readonly loading = signal(false);
   protected readonly done = signal(false);
   protected readonly error = signal<string | null>(null);
+  protected readonly ledger = signal<LedgerItem[] | null>(null);
+  protected readonly ledgerError = signal<string | null>(null);
   protected readonly now = Date.now();
   protected readonly durationMin = zoneDurationMin;
   protected readonly endLabel = (z: ZoneHistoryItem) => zoneEndLabel(z, this.now);
+  protected readonly description = ledgerDescription;
 
   private cursor: string | null = null;
-  /** odbacuje odgovor zahteva koji je zastareo (promena prekidača tokom učitavanja) */
   private seq = 0;
 
   constructor() {
     void this.reload();
+
+    effect((onCleanup) => {
+      const user = this.auth.user();
+      let stale = false;
+      onCleanup(() => (stale = true));
+      this.ledger.set(null);
+      this.ledgerError.set(null);
+      if (!user) return;
+      this.walletApi.ledger().then(
+        (items) => {
+          if (!stale) this.ledger.set(items);
+        },
+        () => {
+          if (!stale) this.ledgerError.set('Istorija kredita nije učitana.');
+        },
+      );
+    });
   }
 
   protected async setMine(value: boolean): Promise<void> {
