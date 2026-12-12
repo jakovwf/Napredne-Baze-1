@@ -10,12 +10,10 @@
   inset: 0;
   overflow: hidden;
   background: #1a1b1f;
-  /* browser ne preuzima dodir (skrol i zoom stranice), pan i pinch radimo mi */
   touch-action: none;
   cursor: crosshair;
   user-select: none;
   -webkit-user-select: none;
-  /* ios: dugi pritisak (info o pikselu) ne otvara sistemski meni */
   -webkit-touch-callout: none;
 }
 
@@ -51,7 +49,6 @@
   width: 1px;
   height: 1px;
   pointer-events: none;
-  /* debljina se skalira zajedno sa platnom */
   outline: 0.14px solid rgba(255, 255, 255, 0.95);
   box-shadow: 0 0 0 0.28px rgba(0, 0, 0, 0.6);
 }
@@ -60,6 +57,7 @@
   position: absolute;
   right: 12px;
   bottom: 12px;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 8px;
