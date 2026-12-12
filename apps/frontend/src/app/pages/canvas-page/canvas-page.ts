@@ -40,7 +40,6 @@ interface HoverInfo {
   color: number;
 }
 
-/** glavna stranica: platno uživo, chat, paleta i cooldown (prijavljeni) ili poziv na prijavu (gosti) */
 @Component({
   selector: 'app-canvas-page',
   imports: [
@@ -74,10 +73,8 @@ export class CanvasPage {
   protected readonly palette = computed(() => this.canvas.config()?.palette ?? PALETTE);
   protected readonly selectedColor = signal(5);
   protected readonly hover = signal<HoverInfo | null>(null);
-  /** u info modu klik otvara istoriju piksela umesto bojenja */
   protected readonly infoMode = signal(false);
 
-  /** true dok traje oporavak platna */
   protected readonly recovering = computed(() => this.socket.status() === 'recovering');
 
   protected readonly hoverHex = computed(() => {
@@ -85,10 +82,13 @@ export class CanvasPage {
     return h ? (this.palette()[h.color] ?? '#000') : '#000';
   });
 
-  /** režim izbora na platnu: zona ili kupovina piksela */
   protected readonly selectMode = computed(() => this.zones.selecting() || this.market.selecting());
 
-  /** vlasnik piksela ispod kursora, ako ga neko poseduje */
+  protected readonly previewColor = computed(() => {
+    const canPaint = this.auth.status() === 'authenticated' && !this.infoMode() && !this.selectMode();
+    return canPaint ? (this.palette()[this.selectedColor()] ?? null) : null;
+  });
+
   protected readonly hoverOwner = computed(() => {
     const h = this.hover();
     const owner = h ? ownerAt(this.market.owned(), h.x, h.y, Date.now()) : undefined;
@@ -103,7 +103,6 @@ export class CanvasPage {
   });
 
   constructor() {
-    // izbor zone i izbor za kupovinu se međusobno isključuju (isto prevlačenje po platnu)
     effect(() => {
       if (this.zones.selecting()) this.market.cancelSelecting();
     });
@@ -116,14 +115,13 @@ export class CanvasPage {
     this.hover.set(pos ? { ...pos, color: this.canvas.colorAt(pos.x, pos.y) ?? 0 } : null);
   }
 
-  /** prevlačenje po platnu ide u zonu ili u kupovinu, zavisno od aktivnog režima */
   protected onSelection(rect: Rect): void {
     if (this.zones.selecting()) this.zones.setSelection(rect);
     else if (this.market.selecting()) this.market.setSelection(rect);
   }
 
   protected async onPixelClick(pos: PixelPos): Promise<void> {
-    if (this.selectMode()) return; // izbor ide kroz (selection)
+    if (this.selectMode()) return;
     if (this.infoMode()) return this.openInfo(pos);
 
     if (this.auth.status() !== 'authenticated') {
@@ -139,11 +137,9 @@ export class CanvasPage {
       return;
     }
     if (this.canvas.syncState() !== 'ready') return;
-    // jasne poruke odmah, bez slanja poteza (server isto proverava). admin boji svuda
     const me = this.auth.user();
     const now = Date.now();
     if (me?.role !== 'admin') {
-      // kupljen piksel boji samo vlasnik, a njega tuđa zona ne zaustavlja
       const owner = ownerAt(this.market.owned(), pos.x, pos.y, now);
       if (owner && owner.ownerId !== me?.id) {
         this.notify(this.ownedMessage(owner.ownerName, owner.expiresAt));
@@ -158,9 +154,7 @@ export class CanvasPage {
 
     const res = await this.canvas.place(pos.x, pos.y, this.selectedColor());
     if (res.ok) {
-      // trajanje dolazi sa servera (za admina je 0), kraj se računa po satu klijenta
       this.cooldown.startFor(res.cooldownMs);
-      // novo stanje kredita (potez donosi kredit)
       if (res.balance !== undefined) this.wallet.set(res.balance);
       return;
     }
@@ -168,12 +162,12 @@ export class CanvasPage {
     if (res.error === 'UNAUTHORIZED') this.auth.sessionExpired();
     if (res.error === 'ZONE_LOCKED') {
       const zone = this.zones.zones().find((z) => z.id === res.lockId);
-      if (!zone) void this.zones.load(); // zona koju klijent još ne zna
+      if (!zone) void this.zones.load();
       this.notify(zone ? this.zoneLockedMessage(zone) : placeErrorMessage('ZONE_LOCKED'));
       return;
     }
     if (res.error === 'PIXEL_OWNED') {
-      void this.market.load(); // klijent nije znao za ovu kupovinu
+      void this.market.load();
       this.notify(this.ownedMessage(res.ownerName, res.ownedUntil));
       return;
     }

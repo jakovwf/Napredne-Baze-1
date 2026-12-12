@@ -1,9 +1,5 @@
-/** čista matematika za zoom i pan platna (bez DOM-a) */
-
 export interface View {
-  /** skala (CSS pikseli po pikselu platna) */
   scale: number;
-  /** pomeraj gornjeg levog ugla platna u odnosu na kontejner (CSS px) */
   tx: number;
   ty: number;
 }
@@ -15,7 +11,6 @@ export function clamp(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, v));
 }
 
-/** skala i pomeraj da se celo platno uklopi u kontejner i centrira */
 export function fitView(
   containerW: number,
   containerH: number,
@@ -33,7 +28,6 @@ export function fitView(
   };
 }
 
-/** zumira oko tačke (cx, cy) u koordinatama kontejnera, tako da tačka ostane pod kursorom */
 export function zoomAt(view: View, factor: number, cx: number, cy: number): View {
   const scale = clamp(view.scale * factor, MIN_SCALE, MAX_SCALE);
   const k = scale / view.scale;
@@ -44,7 +38,6 @@ export function panBy(view: View, dx: number, dy: number): View {
   return { ...view, tx: view.tx + dx, ty: view.ty + dy };
 }
 
-/** koordinate u kontejneru u piksel platna (ili null ako je van platna) */
 export function screenToPixel(
   view: View,
   sx: number,
@@ -58,7 +51,6 @@ export function screenToPixel(
   return { x, y };
 }
 
-/** koordinate u kontejneru u piksel platna, bez provere granica (za izbor zone prevlačenjem) */
 export function screenToCanvas(view: View, sx: number, sy: number): { x: number; y: number } {
   return {
     x: Math.floor((sx - view.tx) / view.scale),
@@ -66,7 +58,17 @@ export function screenToCanvas(view: View, sx: number, sy: number): { x: number;
   };
 }
 
-/** razlikuje klik od prevlačenja: pomeraj manji ili jednak pragu je klik */
+export function pixelRectOnScreen(
+  view: View,
+  x: number,
+  y: number,
+): { left: number; top: number; size: number } {
+  const left = Math.round(view.tx + x * view.scale);
+  const right = Math.round(view.tx + (x + 1) * view.scale);
+  const top = Math.round(view.ty + y * view.scale);
+  return { left, top, size: Math.max(right - left, 1) };
+}
+
 export function isClick(dx: number, dy: number, threshold = 5): boolean {
   return Math.hypot(dx, dy) <= threshold;
 }

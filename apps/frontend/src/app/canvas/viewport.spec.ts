@@ -1,4 +1,13 @@
-import { MAX_SCALE, MIN_SCALE, fitView, isClick, panBy, screenToPixel, zoomAt } from './viewport';
+import {
+  MAX_SCALE,
+  MIN_SCALE,
+  fitView,
+  isClick,
+  panBy,
+  pixelRectOnScreen,
+  screenToPixel,
+  zoomAt,
+} from './viewport';
 
 describe('viewport', () => {
   it('fitView uklapa i centrira', () => {
@@ -30,6 +39,31 @@ describe('viewport', () => {
     expect(screenToPixel(v, 107, 59, 10, 10)).toEqual({ x: 1, y: 2 });
     expect(screenToPixel(v, 99, 50, 10, 10)).toBeNull();
     expect(screenToPixel(v, 140, 50, 10, 10)).toBeNull();
+  });
+
+  it('pixelRectOnScreen: susedni pikseli se dodiruju bez razmaka i preklapanja', () => {
+    const views = [
+      { scale: 1.7, tx: 0.4, ty: 3.6 },
+      { scale: 2.53, tx: -17.25, ty: 8.5 },
+      { scale: 10.3, tx: 101.75, ty: -44.2 },
+      { scale: 40.01, tx: -999.9, ty: 12.1 },
+    ];
+    for (const view of views) {
+      for (let x = 0; x < 50; x++) {
+        const current = pixelRectOnScreen(view, x, 7);
+        const next = pixelRectOnScreen(view, x + 1, 7);
+        expect(next.left).toBe(current.left + current.size);
+      }
+    }
+  });
+
+  it('pixelRectOnScreen: ceo broj ekranskih px, najmanje 1', () => {
+    expect(pixelRectOnScreen({ scale: 4, tx: 100, ty: 50 }, 2, 3)).toEqual({
+      left: 108,
+      top: 62,
+      size: 4,
+    });
+    expect(pixelRectOnScreen({ scale: 0.1, tx: 0, ty: 0 }, 1, 1).size).toBe(1);
   });
 
   it('isClick poštuje prag pomeraja', () => {

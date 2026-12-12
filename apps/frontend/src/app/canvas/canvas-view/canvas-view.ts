@@ -4,6 +4,7 @@ import {
   DestroyRef,
   ElementRef,
   afterNextRender,
+  computed,
   effect,
   inject,
   input,
@@ -13,7 +14,16 @@ import {
 import { MatMiniFabButton } from '@angular/material/button';
 import { CanvasService } from '../canvas';
 import { Rect, rectFromPoints } from '../../zones/zone-logic';
-import { View, fitView, isClick, panBy, screenToCanvas, screenToPixel, zoomAt } from '../viewport';
+import {
+  View,
+  fitView,
+  isClick,
+  panBy,
+  pixelRectOnScreen,
+  screenToCanvas,
+  screenToPixel,
+  zoomAt,
+} from '../viewport';
 
 export interface PixelPos {
   x: number;
@@ -45,6 +55,12 @@ export class CanvasView {
 
   readonly selectMode = input(false);
   readonly selection = output<Rect>();
+  readonly previewColor = input<string | null>(null);
+
+  protected readonly previewBackground = computed(() => {
+    const color = this.previewColor();
+    return color ? `color-mix(in srgb, ${color} 60%, transparent)` : null;
+  });
 
   private view: View = { scale: 1, tx: 0, ty: 0 };
   private userMoved = false;
@@ -185,6 +201,7 @@ export class CanvasView {
       if (this.drag) this.drag.moved = true;
       this.pinchDist = this.pointerDistance();
       this.pinchCenter = this.pointerCenter();
+      this.updateCursor();
     }
   };
 
@@ -225,6 +242,7 @@ export class CanvasView {
         this.drag.moved = true;
         this.cancelLongPress();
         this.viewport().nativeElement.classList.add('dragging');
+        this.updateCursor();
       }
       if (this.drag.moved) {
         this.userMoved = true;
@@ -252,6 +270,7 @@ export class CanvasView {
     }
     if (this.pointers.size === 0) this.drag = null;
     this.pinchDist = 0;
+    this.updateCursor();
   };
 
   private readonly onPointerCancel = (e: PointerEvent): void => {
@@ -261,6 +280,7 @@ export class CanvasView {
     this.viewport().nativeElement.classList.remove('dragging');
     if (this.pointers.size === 0) this.drag = null;
     this.pinchDist = 0;
+    this.updateCursor();
   };
 
   private readonly onPointerLeave = (e: PointerEvent): void => {
@@ -323,12 +343,14 @@ export class CanvasView {
   private updateCursor(px?: PixelPos | null): void {
     const el = this.cursorEl().nativeElement;
     const pos = px === undefined ? this.lastHover : px;
-    if (!pos || this.view.scale < 4) {
+    if (!pos || this.drag?.moved || this.pointers.size > 1) {
       el.hidden = true;
       return;
     }
+    const { left, top, size } = pixelRectOnScreen(this.view, pos.x, pos.y);
     el.hidden = false;
-    el.style.left = `${pos.x}px`;
-    el.style.top = `${pos.y}px`;
+    el.style.transform = `translate(${left}px, ${top}px)`;
+    el.style.width = `${size}px`;
+    el.style.height = `${size}px`;
   }
 }

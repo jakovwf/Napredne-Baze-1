@@ -3,6 +3,7 @@
     <app-canvas-view
       class="view"
       [selectMode]="selectMode()"
+      [previewColor]="previewColor()"
       (selection)="onSelection($event)"
       (pixelClick)="onPixelClick($event)"
       (pixelInfo)="openInfo($event)"
@@ -12,7 +13,6 @@
       <app-zone-layer />
     </app-canvas-view>
 
-    <!-- banneri statusa -->
     <div class="banners">
       @if (recovering()) {
         <div class="banner warn" role="status">Platno se vraća, sačekaj trenutak…</div>
@@ -25,10 +25,8 @@
       }
     </div>
 
-    <!-- chat dole levo (zoom kontrole su dole desno) -->
     <app-chat-panel class="chat" />
 
-    <!-- koordinate i boja ispod kursora -->
     @if (hover(); as h) {
       <div class="hover-chip" aria-live="off">
         <span class="chip-swatch" [style.background]="hoverHex()"></span>
@@ -43,7 +41,6 @@
     }
   </div>
 
-  <!-- dok -->
   <div class="dock">
     @if (auth.status() === 'authenticated') {
       <div class="dock-row">

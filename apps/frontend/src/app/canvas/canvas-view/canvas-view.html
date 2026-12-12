@@ -7,9 +7,9 @@
 >
   <div #stage class="stage">
     <canvas #canvasEl class="canvas"></canvas>
-    <div #cursorEl class="cursor" hidden></div>
     <ng-content />
   </div>
+  <div #cursorEl class="cursor" [style.background]="previewBackground()" hidden></div>
 </div>
 
 <div class="zoom-controls" role="group" aria-label="Zumiranje">
