@@ -1,0 +1,47 @@
+<button
+  type="button"
+  class="handle"
+  [attr.aria-expanded]="!collapsed()"
+  (click)="collapsed.set(!collapsed())"
+>
+  {{ collapsed() ? '▲' : '▼' }} Boja
+</button>
+
+<div class="content">
+  @if (auth.status() === 'authenticated') {
+    <app-palette
+      [colors]="colors()"
+      [selected]="selectedColor()"
+      [disabled]="disabled()"
+      (colorSelect)="colorSelect.emit($event)"
+    />
+    @if (auth.user()?.role !== 'admin') {
+      <app-cooldown-badge />
+    }
+    <button
+      mat-stroked-button
+      type="button"
+      class="info-btn"
+      [class.active]="infoMode()"
+      [attr.aria-pressed]="infoMode()"
+      (click)="infoToggle.emit()"
+    >
+      Informacije o pikselu
+    </button>
+    <app-zone-panel />
+  } @else {
+    <p class="lead">Prijavi se da bojiš</p>
+    <a mat-flat-button routerLink="/login">Prijava</a>
+    <a mat-stroked-button routerLink="/register">Registracija</a>
+    <button
+      mat-stroked-button
+      type="button"
+      class="info-btn"
+      [class.active]="infoMode()"
+      [attr.aria-pressed]="infoMode()"
+      (click)="infoToggle.emit()"
+    >
+      Informacije o pikselu
+    </button>
+  }
+</div>

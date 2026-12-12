@@ -1,10 +1,8 @@
 import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
 import { CooldownStore } from '../cooldown.store';
 
-/**
- * odbrojavač cooldown-a. tajmer (100 ms) živi samo ovde i radi samo dok je cooldown aktivan;
- * signal `remaining` čita samo ovaj šablon, pa ostatak aplikacije ne vidi promene.
- */
+const SEGMENTS = 10;
+
 @Component({
   selector: 'app-cooldown-badge',
   templateUrl: './cooldown-badge.html',
@@ -28,12 +26,14 @@ export class CooldownBadge {
     });
   }
 
-  protected percent(): number {
+  protected readonly segments = Array.from({ length: SEGMENTS }, (_, i) => i);
+
+  protected filled(): number {
     const total = this.cooldown.total();
-    return total > 0 ? Math.min(100, (this.remaining() / total) * 100) : 0;
+    return total > 0 ? Math.floor((1 - this.remaining() / total) * SEGMENTS) : 0;
   }
 
   protected seconds(): string {
-    return (this.remaining() / 1000).toFixed(1);
+    return String(Math.ceil(this.remaining() / 1000));
   }
 }

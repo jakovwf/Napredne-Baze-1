@@ -9,11 +9,14 @@
 .hint {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 .price {
   display: inline-flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
 }
 
 .bad {

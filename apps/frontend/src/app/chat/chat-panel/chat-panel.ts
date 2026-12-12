@@ -14,16 +14,21 @@ import { CHAT_MAX_LENGTH } from '@pixelboard/shared';
 import { AuthStore } from '../../core/auth/auth.store';
 import { ChatStore } from '../chat.store';
 
-/** koliko piksela od dna se još smatra "na dnu" (auto-scroll) */
 const STICK_PX = 40;
+const COLLAPSED_KEY = 'pb.chat.collapsed';
+const NARROW_QUERY = '(max-width: 767px)';
 
-/** sklopivi chat panel preko platna; gost čita, prijavljen korisnik piše */
+function isNarrow(): boolean {
+  return window.matchMedia(NARROW_QUERY).matches;
+}
+
 @Component({
   selector: 'app-chat-panel',
   imports: [DatePipe, MatButton, RouterLink],
   templateUrl: './chat-panel.html',
   styleUrl: './chat-panel.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.open]': 'chat.open()' },
 })
 export class ChatPanel {
   protected readonly chat = inject(ChatStore);
@@ -32,10 +37,10 @@ export class ChatPanel {
   protected readonly text = signal('');
 
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
-  /** auto-scroll samo dok je korisnik na dnu liste (ne prekida čitanje starijih poruka) */
   private stick = true;
 
   constructor() {
+    this.chat.setOpen(!isNarrow() && localStorage.getItem(COLLAPSED_KEY) !== '1');
     afterRenderEffect(() => {
       this.chat.messages();
       const el = this.list()?.nativeElement;
@@ -50,6 +55,7 @@ export class ChatPanel {
   protected toggle(): void {
     this.stick = true;
     this.chat.toggle();
+    if (!isNarrow()) localStorage.setItem(COLLAPSED_KEY, this.chat.open() ? '0' : '1');
   }
 
   protected onInput(value: string): void {

@@ -2,7 +2,10 @@
   <section class="panel" aria-label="Chat">
     <header class="head">
       <span class="title">Chat</span>
-      <button mat-button type="button" (click)="toggle()" aria-label="Zatvori chat">Zatvori</button>
+      <button mat-button type="button" (click)="toggle()" aria-label="Skupi chat">
+        <span class="wide">Skupi</span>
+        <span class="narrow">Zatvori</span>
+      </button>
     </header>
 
     <ol #list class="messages" aria-live="polite" (scroll)="onScroll(list)">
@@ -54,5 +57,10 @@
     }
   </section>
 } @else {
-  <button mat-flat-button type="button" class="open-btn" (click)="toggle()">Chat</button>
+  <button type="button" class="open-btn" (click)="toggle()">
+    <span class="word">Chat</span>
+    @if (chat.unread()) {
+      <span class="count">{{ chat.unread() }}</span>
+    }
+  </button>
 }

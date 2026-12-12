@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 
-/** paleta od 32 boje (dok na dnu ekrana) */
 @Component({
   selector: 'app-palette',
   templateUrl: './palette.html',

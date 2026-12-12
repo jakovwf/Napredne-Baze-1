@@ -5,24 +5,20 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { RouterLink } from '@angular/router';
 import { PALETTE } from '@pixelboard/shared';
 import { AuthStore } from '../../core/auth/auth.store';
 import { SocketService } from '../../core/socket/socket';
 import { CanvasService } from '../../canvas/canvas';
 import { CanvasView, PixelPos } from '../../canvas/canvas-view/canvas-view';
-import { CooldownBadge } from '../../canvas/cooldown-badge/cooldown-badge';
 import { CooldownStore } from '../../canvas/cooldown.store';
-import { Palette } from '../../canvas/palette/palette';
+import { SidePanel } from '../../canvas/side-panel/side-panel';
 import { PixelHistoryDialog } from '../../canvas/pixel-history-dialog/pixel-history-dialog';
 import { placeErrorMessage } from '../../canvas/place-errors';
 import { ChatPanel } from '../../chat/chat-panel/chat-panel';
 import { ZoneLayer } from '../../zones/zone-layer/zone-layer';
-import { ZonePanel } from '../../zones/zone-panel/zone-panel';
 import { ZonesStore } from '../../zones/zones.store';
 import { WalletStore } from '../../wallet/wallet.store';
 import { formatRemaining, remainingMs, zoneAt } from '../../zones/zone-logic';
@@ -39,14 +35,10 @@ interface HoverInfo {
   selector: 'app-canvas-page',
   imports: [
     CanvasView,
-    Palette,
-    CooldownBadge,
+    SidePanel,
     ChatPanel,
     ZoneLayer,
-    ZonePanel,
-    MatButton,
     MatProgressBar,
-    RouterLink,
   ],
   templateUrl: './canvas-page.html',
   styleUrl: './canvas-page.css',

@@ -1,10 +1,12 @@
 @if (cooldown.active()) {
   <div class="badge" role="timer" aria-live="off">
-    <span class="label"
-      >Sledeći piksel za <strong>{{ seconds() }} s</strong></span
-    >
-    <div class="bar"><div class="fill" [style.width.%]="percent()"></div></div>
+    <span class="label">Sledeći piksel za <strong>{{ seconds() }} s</strong></span>
+    <div class="bar" aria-hidden="true">
+      @for (i of segments; track i) {
+        <span class="segment" [class.on]="i < filled()"></span>
+      }
+    </div>
   </div>
 } @else {
-  <div class="badge ready">Spreman za bojenje</div>
+  <div class="badge ready">Možeš da bojiš</div>
 }

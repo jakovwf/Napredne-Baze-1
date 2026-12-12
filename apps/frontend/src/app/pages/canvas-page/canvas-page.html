@@ -1,4 +1,14 @@
 <div class="page">
+  <app-side-panel
+    class="side"
+    [colors]="palette()"
+    [selectedColor]="selectedColor()"
+    [infoMode]="infoMode()"
+    [disabled]="recovering()"
+    (colorSelect)="selectedColor.set($event)"
+    (infoToggle)="toggleInfoMode()"
+  />
+
   <div class="stage-area">
     <app-canvas-view
       class="view"
@@ -24,8 +34,6 @@
       }
     </div>
 
-    <app-chat-panel class="chat" />
-
     @if (hover(); as h) {
       <div class="hover-chip" aria-live="off">
         <span class="chip-swatch" [style.background]="hoverHex()"></span>
@@ -34,44 +42,5 @@
     }
   </div>
 
-  <div class="dock">
-    @if (auth.status() === 'authenticated') {
-      <div class="dock-row">
-        <app-cooldown-badge />
-        <button
-          mat-stroked-button
-          type="button"
-          class="info-btn"
-          [class.active]="infoMode()"
-          [attr.aria-pressed]="infoMode()"
-          (click)="toggleInfoMode()"
-        >
-          Informacije
-        </button>
-      </div>
-      <app-zone-panel />
-      <app-palette
-        [colors]="palette()"
-        [selected]="selectedColor()"
-        [disabled]="recovering()"
-        (colorSelect)="selectedColor.set($event)"
-      />
-    } @else {
-      <div class="dock-row guest">
-        <span>Prijavi se da bojiš</span>
-        <a mat-flat-button routerLink="/login">Prijava</a>
-        <a mat-stroked-button routerLink="/register">Registracija</a>
-        <button
-          mat-stroked-button
-          type="button"
-          class="info-btn"
-          [class.active]="infoMode()"
-          [attr.aria-pressed]="infoMode()"
-          (click)="toggleInfoMode()"
-        >
-          Informacije
-        </button>
-      </div>
-    }
-  </div>
+  <app-chat-panel class="chat" />
 </div>

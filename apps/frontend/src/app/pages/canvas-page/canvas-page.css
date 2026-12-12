@@ -4,15 +4,16 @@
 }
 
 .page {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
   overflow: hidden;
 }
 
 .stage-area {
   position: relative;
-  flex: 1;
+  min-width: 0;
   min-height: 0;
 }
 
@@ -47,12 +48,6 @@
   color: #ffd180;
 }
 
-.chat {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
-}
-
 .hover-chip {
   position: absolute;
   top: 12px;
@@ -76,29 +71,29 @@
   border: 1px solid rgba(255, 255, 255, 0.4);
 }
 
-.dock {
-  flex: none;
-  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
-  background: #1b1c20;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  touch-action: manipulation;
-}
+@media (max-width: 767px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
 
-.dock-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-}
+  .side {
+    grid-area: 2 / 1;
+  }
 
-.dock-row.guest {
-  padding: 4px 0;
-}
+  .stage-area {
+    grid-area: 1 / 1;
+  }
 
-.info-btn.active {
-  background: rgba(0, 188, 212, 0.25);
+  .chat {
+    grid-area: 1 / 1;
+    justify-self: end;
+    align-self: start;
+    z-index: 2;
+  }
+
+  .chat.open {
+    justify-self: stretch;
+    align-self: stretch;
+  }
 }

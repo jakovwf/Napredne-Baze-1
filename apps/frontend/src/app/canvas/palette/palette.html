@@ -1,3 +1,8 @@
+<div class="current">
+  <span class="current-swatch" [style.background]="colors()[selected()]"></span>
+  <span>Boja {{ selected() + 1 }}</span>
+</div>
+
 <div class="palette" role="radiogroup" aria-label="Paleta boja" [class.disabled]="disabled()">
   @for (color of colors(); track $index) {
     <button

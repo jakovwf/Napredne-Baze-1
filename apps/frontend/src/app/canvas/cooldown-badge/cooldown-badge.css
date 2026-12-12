@@ -1,12 +1,16 @@
+:host {
+  display: block;
+}
+
 .badge {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  min-width: 170px;
-  padding: 6px 12px;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
   border: 2px solid var(--pb-line-soft);
-  background: var(--pb-panel);
-  font-size: 13px;
+  background: var(--pb-bg);
+  font-size: 14px;
 }
 
 .badge.ready {
@@ -14,13 +18,19 @@
 }
 
 .bar {
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.15);
-  overflow: hidden;
+  display: flex;
+  gap: 2px;
+  width: 100%;
+  padding: 2px;
+  border: 2px solid var(--pb-line-soft);
 }
 
-.fill {
-  height: 100%;
-  background: #00bcd4;
+.segment {
+  flex: 1;
+  height: 8px;
+  background: var(--pb-panel-hi);
+}
+
+.segment.on {
+  background: var(--pb-accent);
 }
