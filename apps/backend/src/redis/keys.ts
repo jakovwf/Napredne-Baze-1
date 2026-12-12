@@ -19,7 +19,7 @@ export const RedisKeys = {
   chatGlobal: (): string => 'chat:global',
 
   walletBalances: (): string => 'wallet:balances',
-  marketLoaded: (): string => 'market:loaded',
+  walletLoaded: (): string => 'wallet:loaded',
 
   rlChat: (uid: string): string => `rl:chat:${uid}`,
   rlRegister: (ip: string): string => `rl:register:${ip}`,

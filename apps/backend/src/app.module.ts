@@ -11,7 +11,7 @@ import { ChatModule } from './chat/chat.module';
 import { ZonesModule } from './zones/zones.module';
 import { ReplayModule } from './replay/replay.module';
 import { StatsModule } from './stats/stats.module';
-import { WalletModule } from './market/wallet.module';
+import { WalletModule } from './wallet/wallet.module';
 
 @Module({
   imports: [

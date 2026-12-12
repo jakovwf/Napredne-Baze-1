@@ -8,7 +8,7 @@ import {
 import type { CanvasStatus } from '@pixelboard/shared';
 import { randomUUID } from 'node:crypto';
 import { APP_CONFIG, type AppConfig } from '../config/config';
-import { MarketStateService } from '../market/market-state.service';
+import { WalletStateService } from '../wallet/wallet-state.service';
 import { RedisKeys } from '../redis/keys';
 import { LuaScriptsService } from '../redis/lua-scripts.service';
 import { RedisService } from '../redis/redis.service';
@@ -40,7 +40,7 @@ export class RecoveryService
     private readonly snapshots: SnapshotsService,
     private readonly moves: MovesReaderService,
     private readonly zones: ZoneLocksService,
-    private readonly market: MarketStateService,
+    private readonly wallet: WalletStateService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -69,7 +69,7 @@ export class RecoveryService
   }
 
   async ensureReady(): Promise<void> {
-    if ((await this.isReady()) && (await this.market.isLoaded())) return;
+    if ((await this.isReady()) && (await this.wallet.isLoaded())) return;
 
     const token = randomUUID();
     const got = await this.redis.client.set(
@@ -83,7 +83,7 @@ export class RecoveryService
 
     try {
       if (await this.isReady()) {
-        await this.market.ensureLoaded();
+        await this.wallet.ensureLoaded();
         return;
       }
       await this.rebuild();
@@ -120,7 +120,7 @@ export class RecoveryService
       })
       .exec();
     const zones = await this.zones.restoreActive();
-    await this.market.ensureLoaded();
+    await this.wallet.ensureLoaded();
     await this.setStatus('ready');
 
     this.recoveries++;

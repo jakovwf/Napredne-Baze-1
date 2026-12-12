@@ -87,8 +87,8 @@ export class CanvasService {
         color,
         Date.now(),
         user.role,
-        this.config.market.startCredits,
-        this.config.market.earnPerMove,
+        this.config.wallet.startCredits,
+        this.config.wallet.earnPerMove,
       ],
     )) as [string, string | number, (string | number)?, number?, number?];
 

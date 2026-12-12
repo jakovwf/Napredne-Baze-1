@@ -7,8 +7,8 @@ const WALLET_SCOPE = 'main';
 const PAGE_SIZE = 5000;
 
 @Injectable()
-export class MarketStateService {
-  private readonly logger = new Logger('MarketState');
+export class WalletStateService {
+  private readonly logger = new Logger('WalletState');
 
   constructor(
     private readonly redis: RedisService,
@@ -16,7 +16,7 @@ export class MarketStateService {
   ) {}
 
   async isLoaded(): Promise<boolean> {
-    return (await this.redis.client.exists(RedisKeys.marketLoaded())) === 1;
+    return (await this.redis.client.exists(RedisKeys.walletLoaded())) === 1;
   }
 
   async ensureLoaded(): Promise<void> {
@@ -34,7 +34,7 @@ export class MarketStateService {
     if (Object.keys(wallets).length > 0) {
       multi.hset(RedisKeys.walletBalances(), wallets);
     }
-    multi.set(RedisKeys.marketLoaded(), '1');
+    multi.set(RedisKeys.walletLoaded(), '1');
     await multi.exec();
 
     this.logger.log(

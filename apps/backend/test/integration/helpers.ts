@@ -28,7 +28,7 @@ export async function seedCanvas(client: Redis): Promise<void> {
       cooldown_ms: cooldownMs,
     })
     .set('canvas:status', 'ready')
-    .set('market:loaded', '1')
+    .set('wallet:loaded', '1')
     .exec();
 }
 

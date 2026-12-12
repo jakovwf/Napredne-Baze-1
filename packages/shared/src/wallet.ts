@@ -1,5 +1,5 @@
-export const MARKET_START_CREDITS_DEFAULT = 500;
-export const MARKET_EARN_PER_MOVE_DEFAULT = 1;
+export const WALLET_START_CREDITS_DEFAULT = 500;
+export const WALLET_EARN_PER_MOVE_DEFAULT = 1;
 
 export interface WalletResponse {
   balance: number;

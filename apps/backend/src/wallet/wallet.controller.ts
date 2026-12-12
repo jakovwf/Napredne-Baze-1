@@ -32,7 +32,7 @@ export class WalletController {
     const balance = (await this.lua.run(
       'wallet_balance',
       [RedisKeys.canvasStatus(), RedisKeys.walletBalances()],
-      [user.id, this.config.market.startCredits],
+      [user.id, this.config.wallet.startCredits],
     )) as number;
     if (balance < 0) {
       throw new ServiceUnavailableException(
