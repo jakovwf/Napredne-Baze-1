@@ -3,7 +3,7 @@ import { types } from 'cassandra-driver';
 import type { Statement } from './move-writer';
 
 export interface ZoneEvent {
-  type: 'zone_locked' | 'zone_released';
+  type: 'zone_locked' | 'zone_extended' | 'zone_released';
   zoneId: string;
   ownerId: string;
   ownerName: string;
@@ -17,6 +17,8 @@ export interface ZoneEvent {
   reason?: ZoneReleaseReason;
   cost?: number;
   balance?: number;
+  payerId?: string;
+  extraMs?: number;
 }
 
 export class InvalidEventError extends Error {}
@@ -55,7 +57,11 @@ export function parseZoneEvent(fields: string[]): ZoneEvent {
     map.set(fields[i], fields[i + 1]);
 
   const type = map.get('type');
-  if (type !== 'zone_locked' && type !== 'zone_released') {
+  if (
+    type !== 'zone_locked' &&
+    type !== 'zone_extended' &&
+    type !== 'zone_released'
+  ) {
     throw new InvalidEventError(`nepoznat tip događaja "${type}"`);
   }
   const zoneId = map.get('zoneId') ?? '';
@@ -78,6 +84,14 @@ export function parseZoneEvent(fields: string[]): ZoneEvent {
   if (map.has('cost')) {
     event.cost = num(map, 'cost');
     event.balance = num(map, 'balance');
+  }
+  if (type === 'zone_extended') {
+    const payerId = map.get('payerId') ?? '';
+    if (!UUID.test(payerId)) {
+      throw new InvalidEventError('neispravan payerId');
+    }
+    event.payerId = payerId;
+    event.extraMs = num(map, 'extraMs');
   }
   if (type === 'zone_released') {
     const reason = map.get('reason');
@@ -103,79 +117,104 @@ export function zoneEventStatements(
   const month = monthKey(e.lockedAt);
   const coords = [e.x1, e.y1, e.x2, e.y2];
 
-  if (e.type === 'zone_locked') {
-    const out: Statement[] = [
-      {
-        query:
-          'INSERT INTO zone_locks_by_month (month, locked_at, zone_id, owner_id, owner_name, x1, y1, x2, y2, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        params: [
-          month,
-          e.lockedAt,
-          e.zoneId,
-          e.ownerId,
-          e.ownerName,
-          ...coords,
-          e.expiresAt,
-        ],
-      },
-      {
-        query:
-          'INSERT INTO zone_locks_by_owner (owner_id, locked_at, zone_id, owner_name, x1, y1, x2, y2, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        params: [
-          e.ownerId,
-          e.lockedAt,
-          e.zoneId,
-          e.ownerName,
-          ...coords,
-          e.expiresAt,
-        ],
-      },
-    ];
-    const ttl = Math.ceil((e.expiresAt.getTime() - now) / 1000);
-    if (ttl > 0 && !skipActive) {
-      out.push({
-        query:
-          'INSERT INTO zone_locks_active (scope, zone_id, owner_id, owner_name, x1, y1, x2, y2, locked_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) USING TTL ?',
-        params: [
-          ACTIVE_SCOPE,
-          e.zoneId,
-          e.ownerId,
-          e.ownerName,
-          ...coords,
-          e.lockedAt,
-          e.expiresAt,
-          ttl,
-        ],
-      });
-    }
-    if (e.cost) {
-      const minutes = Math.ceil(
-        (e.expiresAt.getTime() - e.lockedAt.getTime()) / 60_000,
-      );
-      const micros = types.Long.fromNumber(streamMs(streamId) * 1000 + 999);
-      out.push(
+  if (e.type === 'zone_released') {
+    return releaseStatements(e, month);
+  }
+
+  const micros = types.Long.fromNumber(streamMs(streamId) * 1000 + 999);
+  const extended = e.type === 'zone_extended';
+  const out: Statement[] = extended
+    ? [
         {
           query:
-            "INSERT INTO credit_ledger_by_user (user_id, created_at, tx_id, kind, amount, balance_after, details) VALUES (?, ?, ?, 'zone', ?, ?, ?)",
+            'UPDATE zone_locks_by_month USING TIMESTAMP ? SET expires_at = ? WHERE month = ? AND locked_at = ? AND zone_id = ?',
+          params: [micros, e.expiresAt, month, e.lockedAt, e.zoneId],
+        },
+        {
+          query:
+            'UPDATE zone_locks_by_owner USING TIMESTAMP ? SET expires_at = ? WHERE owner_id = ? AND locked_at = ? AND zone_id = ?',
+          params: [micros, e.expiresAt, e.ownerId, e.lockedAt, e.zoneId],
+        },
+      ]
+    : [
+        {
+          query:
+            'INSERT INTO zone_locks_by_month (month, locked_at, zone_id, owner_id, owner_name, x1, y1, x2, y2, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) USING TIMESTAMP ?',
           params: [
-            e.ownerId,
+            month,
             e.lockedAt,
             e.zoneId,
-            -e.cost,
-            e.balance,
-            `${e.x1},${e.y1} - ${e.x2},${e.y2} · ${minutes} min`,
+            e.ownerId,
+            e.ownerName,
+            ...coords,
+            e.expiresAt,
+            micros,
           ],
         },
         {
           query:
-            'INSERT INTO wallets (scope, user_id, balance) VALUES (?, ?, ?) USING TIMESTAMP ?',
-          params: [ACTIVE_SCOPE, e.ownerId, e.balance, micros],
+            'INSERT INTO zone_locks_by_owner (owner_id, locked_at, zone_id, owner_name, x1, y1, x2, y2, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) USING TIMESTAMP ?',
+          params: [
+            e.ownerId,
+            e.lockedAt,
+            e.zoneId,
+            e.ownerName,
+            ...coords,
+            e.expiresAt,
+            micros,
+          ],
         },
-      );
-    }
-    return out;
+      ];
+
+  const ttl = Math.ceil((e.expiresAt.getTime() - now) / 1000);
+  if (ttl > 0 && !skipActive) {
+    out.push({
+      query:
+        'INSERT INTO zone_locks_active (scope, zone_id, owner_id, owner_name, x1, y1, x2, y2, locked_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) USING TTL ? AND TIMESTAMP ?',
+      params: [
+        ACTIVE_SCOPE,
+        e.zoneId,
+        e.ownerId,
+        e.ownerName,
+        ...coords,
+        e.lockedAt,
+        e.expiresAt,
+        ttl,
+        micros,
+      ],
+    });
   }
 
+  if (e.cost) {
+    const durationMs =
+      e.extraMs ?? e.expiresAt.getTime() - e.lockedAt.getTime();
+    const minutes = Math.ceil(durationMs / 60_000);
+    const userId = e.payerId ?? e.ownerId;
+    const label = extended ? 'produženje ' : '';
+    out.push(
+      {
+        query:
+          "INSERT INTO credit_ledger_by_user (user_id, created_at, tx_id, kind, amount, balance_after, details) VALUES (?, ?, ?, 'zone', ?, ?, ?)",
+        params: [
+          userId,
+          extended ? new Date(streamMs(streamId)) : e.lockedAt,
+          e.zoneId,
+          -e.cost,
+          e.balance,
+          `${e.x1},${e.y1} - ${e.x2},${e.y2} · ${label}${minutes} min`,
+        ],
+      },
+      {
+        query:
+          'INSERT INTO wallets (scope, user_id, balance) VALUES (?, ?, ?) USING TIMESTAMP ?',
+        params: [ACTIVE_SCOPE, userId, e.balance, micros],
+      },
+    );
+  }
+  return out;
+}
+
+function releaseStatements(e: ZoneEvent, month: string): Statement[] {
   return [
     {
       query:

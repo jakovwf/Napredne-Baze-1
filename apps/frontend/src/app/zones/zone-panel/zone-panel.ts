@@ -54,6 +54,11 @@ export class ZonePanel {
     const id = this.auth.user()?.id;
     return this.zones.zones().filter((z) => z.ownerId !== id);
   });
+  protected readonly extendingId = signal<string | null>(null);
+  protected readonly extending = computed(() => {
+    const id = this.extendingId();
+    return this.zones.zones().find((z) => z.id === id) ?? null;
+  });
   protected readonly size = computed(() => {
     const s = this.zones.selection();
     return s ? { w: rectWidth(s), h: rectHeight(s), area: rectArea(s) } : null;
@@ -64,8 +69,9 @@ export class ZonePanel {
     return !!size && max !== null && size.area > max;
   });
   protected readonly cost = computed(() => {
-    const size = this.size();
-    return size && !this.isAdmin() ? zoneCost(size.area, this.zones.duration()) : null;
+    const zone = this.extending();
+    const area = zone ? rectArea(zone) : this.size()?.area;
+    return area && !this.isAdmin() ? zoneCost(area, this.zones.duration()) : null;
   });
   protected readonly tooExpensive = computed(() => {
     const cost = this.cost();
@@ -93,6 +99,20 @@ export class ZonePanel {
 
   protected setDuration(value: ZoneDurationMinutes): void {
     this.zones.setDuration(value);
+  }
+
+  protected startExtending(zone: Zone): void {
+    this.zones.clearError();
+    this.extendingId.set(zone.id);
+  }
+
+  protected cancelExtending(): void {
+    this.zones.clearError();
+    this.extendingId.set(null);
+  }
+
+  protected async confirmExtend(zone: Zone): Promise<void> {
+    if (await this.zones.extend(zone.id)) this.extendingId.set(null);
   }
 
   protected async unlockMine(): Promise<void> {

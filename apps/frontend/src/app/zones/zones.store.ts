@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
 import {
   ZONE_DURATIONS_MIN,
+  type ExtendZoneRequest,
   type LockZoneRequest,
   type LockZoneResponse,
   type Zone,
@@ -55,7 +56,7 @@ export function zoneErrorMessage(err: unknown): string {
       case 'NOT_READY':
         return 'Platno se vraća, pokušaj za trenutak.';
       case 'NOT_OWNER':
-        return 'Samo vlasnik ili admin može da otključa zonu.';
+        return 'Samo vlasnik ili admin može da menja zonu.';
       case 'NOT_FOUND':
         return 'Zona je već istekla.';
     }
@@ -138,6 +139,23 @@ export const ZonesStore = signalStore(
             selecting: false,
             selection: null,
           });
+          return true;
+        } catch (err) {
+          patchState(store, { saving: false, error: zoneErrorMessage(err) });
+          return false;
+        }
+      },
+
+      async extend(id: string): Promise<boolean> {
+        if (store.saving()) return false;
+        patchState(store, { saving: true, error: null });
+        const body: ExtendZoneRequest = { durationMinutes: store.duration() };
+        try {
+          const { zone, balance } = await firstValueFrom(
+            http.patch<LockZoneResponse>(`/api/zones/${id}`, body),
+          );
+          if (balance !== null) wallet.set(balance);
+          patchState(store, { zones: upsertZone(store.zones(), zone), saving: false });
           return true;
         } catch (err) {
           patchState(store, { saving: false, error: zoneErrorMessage(err) });

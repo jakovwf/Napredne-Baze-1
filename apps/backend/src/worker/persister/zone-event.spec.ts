@@ -106,9 +106,9 @@ describe('zoneEventStatements', () => {
     const all = zoneEventStatements(locked, '1-0', at);
     expect(all).toHaveLength(3);
     expect(all[2].query).toContain('USING TTL ?');
-    expect(all[2].params.at(-1)).toBe(5 * 60);
+    expect(all[2].params.at(-2)).toBe(5 * 60);
     expect(
-      zoneEventStatements(locked, '1-0', at + 4 * 60_000 + 1)[2].params.at(-1),
+      zoneEventStatements(locked, '1-0', at + 4 * 60_000 + 1)[2].params.at(-2),
     ).toBe(60);
     expect(
       zoneEventStatements(locked, '1-0', locked.expiresAt.getTime()),

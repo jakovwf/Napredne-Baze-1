@@ -9,6 +9,7 @@ import {
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Req,
@@ -49,6 +50,14 @@ export class LockZoneDto {
   @IsInt() @Min(0) x2!: number;
   @IsInt() @Min(0) y2!: number;
 
+  @Type(() => Number)
+  @IsIn([...ZONE_DURATIONS_MIN], {
+    message: `durationMinutes mora biti jedno od: ${ZONE_DURATIONS_MIN.join(', ')}`,
+  })
+  durationMinutes!: number;
+}
+
+export class ExtendZoneDto {
   @Type(() => Number)
   @IsIn([...ZONE_DURATIONS_MIN], {
     message: `durationMinutes mora biti jedno od: ${ZONE_DURATIONS_MIN.join(', ')}`,
@@ -99,7 +108,7 @@ const ERRORS: Record<
   },
   NOT_OWNER: {
     status: HttpStatus.FORBIDDEN,
-    message: 'Samo vlasnik ili admin može da otključa zonu',
+    message: 'Samo vlasnik ili admin može da menja zonu',
   },
 };
 
@@ -157,6 +166,18 @@ export class ZonesController {
       { x1: dto.x1, y1: dto.y1, x2: dto.x2, y2: dto.y2 },
       dto.durationMinutes * 60_000,
     );
+    if (!res.ok) throw zoneError(res.error);
+    return { zone: res.zone, balance: res.balance };
+  }
+
+  @Patch(':id')
+  @UseGuards(SessionGuard)
+  async extend(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: PublicUser,
+    @Body() dto: ExtendZoneDto,
+  ): Promise<LockZoneResponse> {
+    const res = await this.zones.extend(id, user, dto.durationMinutes * 60_000);
     if (!res.ok) throw zoneError(res.error);
     return { zone: res.zone, balance: res.balance };
   }

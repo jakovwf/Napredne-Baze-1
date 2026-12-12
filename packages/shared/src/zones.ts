@@ -34,6 +34,16 @@ export type ZoneLockError =
 
 export type ZoneUnlockError = "NOT_FOUND" | "NOT_OWNER";
 
+export type ZoneExtendError =
+  | "NOT_READY"
+  | "NOT_FOUND"
+  | "NOT_OWNER"
+  | "NO_CREDITS";
+
+export interface ExtendZoneRequest {
+  durationMinutes: ZoneDurationMinutes;
+}
+
 export interface LockZoneRequest {
   x1: number;
   y1: number;

@@ -1,7 +1,9 @@
 <div class="zone-panel">
-  @if (zones.selecting()) {
+  @if (zones.selecting() || extending()) {
     <span class="hint" role="status">
-      @if (size(); as s) {
+      @if (extending(); as z) {
+        Produženje zone ({{ z.x1 }}, {{ z.y1 }}) · još {{ remaining(z) }}
+      } @else if (size(); as s) {
         <span [class.bad]="tooLarge()">
           {{ s.w }} × {{ s.h }} = {{ s.area }} px
           @if (maxArea(); as max) {
@@ -38,21 +40,41 @@
       }
     </span>
 
-    <button
-      mat-flat-button
-      type="button"
-      [disabled]="!zones.selection() || tooLarge() || tooExpensive() || zones.saving()"
-      (click)="zones.lock()"
-    >
-      Zaključaj
-    </button>
-    <button mat-button type="button" (click)="zones.cancelSelecting()">Otkaži</button>
+    @if (extending(); as z) {
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="tooExpensive() || zones.saving()"
+        (click)="confirmExtend(z)"
+      >
+        Produži
+      </button>
+      <button mat-button type="button" (click)="cancelExtending()">Otkaži</button>
+    } @else {
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="!zones.selection() || tooLarge() || tooExpensive() || zones.saving()"
+        (click)="zones.lock()"
+      >
+        Zaključaj
+      </button>
+      <button mat-button type="button" (click)="zones.cancelSelecting()">Otkaži</button>
+    }
 
     @if (tooExpensive()) {
       <span class="error" role="alert">Nemaš dovoljno kredita</span>
     }
   } @else if (myZone() && !isAdmin()) {
     <span class="hint">Tvoja zona: još {{ myRemaining() }}</span>
+    <button
+      mat-stroked-button
+      type="button"
+      [disabled]="zones.saving()"
+      (click)="startExtending(myZone()!)"
+    >
+      Produži
+    </button>
     <button mat-stroked-button type="button" [disabled]="zones.saving()" (click)="unlockMine()">
       Otključaj
     </button>
@@ -62,7 +84,7 @@
     </button>
   }
 
-  @if (!zones.selecting() && isAdmin() && myZones().length) {
+  @if (!zones.selecting() && !extending() && isAdmin() && myZones().length) {
     <button
       mat-stroked-button
       type="button"
@@ -74,13 +96,16 @@
   }
   <mat-menu #ownMenu="matMenu">
     @for (z of myZones(); track z.id) {
+      <button mat-menu-item type="button" (click)="startExtending(z)">
+        Produži: ({{ z.x1 }}, {{ z.y1 }})
+      </button>
       <button mat-menu-item type="button" (click)="zones.unlock(z.id)">
         Otključaj: ({{ z.x1 }}, {{ z.y1 }}) · {{ remaining(z) }}
       </button>
     }
   </mat-menu>
 
-  @if (!zones.selecting() && otherZones().length) {
+  @if (!zones.selecting() && !extending() && otherZones().length) {
     <button
       mat-stroked-button
       type="button"
@@ -92,6 +117,9 @@
   }
   <mat-menu #adminMenu="matMenu">
     @for (z of otherZones(); track z.id) {
+      <button mat-menu-item type="button" (click)="startExtending(z)">
+        Produži: {{ z.ownerName }} ({{ z.x1 }}, {{ z.y1 }})
+      </button>
       <button mat-menu-item type="button" (click)="zones.unlock(z.id)">
         Otključaj: {{ z.ownerName }} ({{ z.x1 }}, {{ z.y1 }}) · {{ remaining(z) }}
       </button>

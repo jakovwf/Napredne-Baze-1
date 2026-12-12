@@ -5,6 +5,7 @@ import {
   type Role,
   type Zone,
   type ZoneHistoryItem,
+  type ZoneExtendError,
   type ZoneHistoryPage,
   type ZoneLockError,
   type ZoneReleaseReason,
@@ -29,6 +30,10 @@ export type LockResult =
   | { ok: true; zone: Zone; balance: number | null }
   | { ok: false; error: ZoneLockError; overlapId?: string };
 
+export type ExtendResult =
+  | { ok: true; zone: Zone; balance: number | null }
+  | { ok: false; error: ZoneExtendError };
+
 export type UnlockResult =
   | { ok: true; reason: ZoneReleaseReason }
   | { ok: false; error: ZoneUnlockError };
@@ -44,6 +49,13 @@ const LOCK_ERRORS: Record<string, ZoneLockError> = {
   ERR_OVERLAP: 'OVERLAP',
   ERR_USER_LIMIT: 'USER_LIMIT',
   ERR_TOTAL_LIMIT: 'TOTAL_LIMIT',
+  ERR_NO_CREDITS: 'NO_CREDITS',
+};
+
+const EXTEND_ERRORS: Record<string, ZoneExtendError> = {
+  ERR_NOT_READY: 'NOT_READY',
+  ERR_NOT_FOUND: 'NOT_FOUND',
+  ERR_NOT_OWNER: 'NOT_OWNER',
   ERR_NO_CREDITS: 'NO_CREDITS',
 };
 
@@ -194,6 +206,58 @@ export class ZoneLocksService {
         lockedAt: now,
         expiresAt: Number(arg),
       },
+      balance: Number(balance) >= 0 ? Number(balance) : null,
+    };
+  }
+
+  async extend(
+    id: string,
+    user: PublicUser,
+    durationMs: number,
+    now = Date.now(),
+  ): Promise<ExtendResult> {
+    const zone = parseZoneHash(
+      await this.redis.client.hgetall(RedisKeys.zone(id)),
+    );
+    if (!zone) {
+      const status = await this.redis.client.get(RedisKeys.canvasStatus());
+      return {
+        ok: false,
+        error: status === 'ready' ? 'NOT_FOUND' : 'NOT_READY',
+      };
+    }
+    const area = (zone.x2 - zone.x1 + 1) * (zone.y2 - zone.y1 + 1);
+    const cost =
+      user.role === 'admin'
+        ? 0
+        : zoneCost(area, Math.ceil(durationMs / 60_000));
+    const [code, expiresAt, balance] = (await this.lua.run(
+      'extend_zone',
+      [
+        RedisKeys.zonesActive(),
+        RedisKeys.zone(id),
+        RedisKeys.walletBalances(),
+        RedisKeys.streamEvents(),
+        RedisKeys.zonesUpdates(),
+        RedisKeys.canvasStatus(),
+      ],
+      [
+        id,
+        user.id,
+        user.role,
+        now,
+        durationMs,
+        cost,
+        this.config.wallet.startCredits,
+      ],
+    )) as [string, (string | number)?, number?];
+
+    if (code !== 'OK') {
+      return { ok: false, error: EXTEND_ERRORS[code] ?? 'NOT_READY' };
+    }
+    return {
+      ok: true,
+      zone: { ...zone, expiresAt: Number(expiresAt) },
       balance: Number(balance) >= 0 ? Number(balance) : null,
     };
   }
