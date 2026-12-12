@@ -10,7 +10,6 @@
   overflow: hidden;
 }
 
-/* platno zauzima prostor iznad doka, pa se "uklopi u ekran" računa po stvarnoj visini */
 .stage-area {
   position: relative;
   flex: 1;
@@ -88,7 +87,6 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  /* bez zumiranja stranice duplim dodirom (brzo biranje boja) */
   touch-action: manipulation;
 }
 
@@ -106,12 +104,4 @@
 
 .info-btn.active {
   background: rgba(0, 188, 212, 0.25);
-}
-
-.owner {
-  color: #ffd54f;
-}
-
-.listed {
-  color: #69f0ae;
 }

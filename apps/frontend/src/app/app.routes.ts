@@ -22,10 +22,6 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/zones-history/zones-history').then((m) => m.ZonesHistory),
   },
   {
-    path: 'market',
-    loadComponent: () => import('./pages/market-page/market-page').then((m) => m.MarketPage),
-  },
-  {
     path: 'replay',
     loadComponent: () => import('./pages/replay-page/replay-page').then((m) => m.ReplayPage),
   },

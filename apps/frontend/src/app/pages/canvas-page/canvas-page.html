@@ -2,14 +2,13 @@
   <div class="stage-area">
     <app-canvas-view
       class="view"
-      [selectMode]="selectMode()"
+      [selectMode]="zones.selecting()"
       [previewColor]="previewColor()"
       (selection)="onSelection($event)"
       (pixelClick)="onPixelClick($event)"
       (pixelInfo)="openInfo($event)"
       (hover)="onHover($event)"
     >
-      <app-market-layer />
       <app-zone-layer />
     </app-canvas-view>
 
@@ -31,12 +30,6 @@
       <div class="hover-chip" aria-live="off">
         <span class="chip-swatch" [style.background]="hoverHex()"></span>
         ({{ h.x }}, {{ h.y }})
-        @if (hoverOwner(); as o) {
-          <span class="owner">· vlasnik {{ o.name }}, još {{ o.left }}</span>
-          @if (o.price !== null) {
-            <span class="listed">· na prodaju {{ o.price }} kr</span>
-          }
-        }
       </div>
     }
   </div>
@@ -57,9 +50,6 @@
         </button>
       </div>
       <app-zone-panel />
-      @if (auth.user()?.role !== 'admin') {
-        <app-market-panel />
-      }
       <app-palette
         [colors]="palette()"
         [selected]="selectedColor()"

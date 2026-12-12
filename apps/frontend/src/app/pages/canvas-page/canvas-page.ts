@@ -2,7 +2,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -25,11 +24,7 @@ import { ChatPanel } from '../../chat/chat-panel/chat-panel';
 import { ZoneLayer } from '../../zones/zone-layer/zone-layer';
 import { ZonePanel } from '../../zones/zone-panel/zone-panel';
 import { ZonesStore } from '../../zones/zones.store';
-import { WalletStore } from '../../market/wallet.store';
-import { MarketLayer } from '../../market/market-layer/market-layer';
-import { MarketPanel } from '../../market/market-panel/market-panel';
-import { MarketStore } from '../../market/market.store';
-import { formatDuration, ownerAt, pixelKey } from '../../market/market-logic';
+import { WalletStore } from '../../wallet/wallet.store';
 import { formatRemaining, remainingMs, zoneAt } from '../../zones/zone-logic';
 import type { Zone } from '@pixelboard/shared';
 import type { Rect } from '../../zones/zone-logic';
@@ -49,8 +44,6 @@ interface HoverInfo {
     ChatPanel,
     ZoneLayer,
     ZonePanel,
-    MarketLayer,
-    MarketPanel,
     MatButton,
     MatProgressBar,
     RouterLink,
@@ -65,7 +58,6 @@ export class CanvasPage {
   protected readonly socket = inject(SocketService);
   protected readonly cooldown = inject(CooldownStore);
   protected readonly zones = inject(ZonesStore);
-  protected readonly market = inject(MarketStore);
   private readonly wallet = inject(WalletStore);
   private readonly dialog = inject(MatDialog);
   private readonly snack = inject(MatSnackBar);
@@ -82,34 +74,11 @@ export class CanvasPage {
     return h ? (this.palette()[h.color] ?? '#000') : '#000';
   });
 
-  protected readonly selectMode = computed(() => this.zones.selecting() || this.market.selecting());
-
   protected readonly previewColor = computed(() => {
-    const canPaint = this.auth.status() === 'authenticated' && !this.infoMode() && !this.selectMode();
+    const canPaint =
+      this.auth.status() === 'authenticated' && !this.infoMode() && !this.zones.selecting();
     return canPaint ? (this.palette()[this.selectedColor()] ?? null) : null;
   });
-
-  protected readonly hoverOwner = computed(() => {
-    const h = this.hover();
-    const owner = h ? ownerAt(this.market.owned(), h.x, h.y, Date.now()) : undefined;
-    const listed = h ? this.market.listings()[pixelKey(h.x, h.y)] : undefined;
-    return owner
-      ? {
-          name: owner.ownerName,
-          left: formatDuration(owner.expiresAt - Date.now()),
-          price: listed?.price ?? null,
-        }
-      : null;
-  });
-
-  constructor() {
-    effect(() => {
-      if (this.zones.selecting()) this.market.cancelSelecting();
-    });
-    effect(() => {
-      if (this.market.selecting()) this.zones.cancelSelecting();
-    });
-  }
 
   protected onHover(pos: PixelPos | null): void {
     this.hover.set(pos ? { ...pos, color: this.canvas.colorAt(pos.x, pos.y) ?? 0 } : null);
@@ -117,11 +86,10 @@ export class CanvasPage {
 
   protected onSelection(rect: Rect): void {
     if (this.zones.selecting()) this.zones.setSelection(rect);
-    else if (this.market.selecting()) this.market.setSelection(rect);
   }
 
   protected async onPixelClick(pos: PixelPos): Promise<void> {
-    if (this.selectMode()) return;
+    if (this.zones.selecting()) return;
     if (this.infoMode()) return this.openInfo(pos);
 
     if (this.auth.status() !== 'authenticated') {
@@ -140,12 +108,7 @@ export class CanvasPage {
     const me = this.auth.user();
     const now = Date.now();
     if (me?.role !== 'admin') {
-      const owner = ownerAt(this.market.owned(), pos.x, pos.y, now);
-      if (owner && owner.ownerId !== me?.id) {
-        this.notify(this.ownedMessage(owner.ownerName, owner.expiresAt));
-        return;
-      }
-      const locked = owner ? undefined : zoneAt(this.zones.zones(), pos.x, pos.y, now);
+      const locked = zoneAt(this.zones.zones(), pos.x, pos.y, now);
       if (locked && locked.ownerId !== me?.id) {
         this.notify(this.zoneLockedMessage(locked));
         return;
@@ -166,17 +129,7 @@ export class CanvasPage {
       this.notify(zone ? this.zoneLockedMessage(zone) : placeErrorMessage('ZONE_LOCKED'));
       return;
     }
-    if (res.error === 'PIXEL_OWNED') {
-      void this.market.load();
-      this.notify(this.ownedMessage(res.ownerName, res.ownedUntil));
-      return;
-    }
     this.notify(placeErrorMessage(res.error, res.retryInMs));
-  }
-
-  private ownedMessage(ownerName?: string, until?: number): string {
-    if (!ownerName || !until) return placeErrorMessage('PIXEL_OWNED');
-    return `Ovaj piksel je kupio ${ownerName}, još ${formatDuration(until - Date.now())}.`;
   }
 
   private zoneLockedMessage(zone: Zone): string {

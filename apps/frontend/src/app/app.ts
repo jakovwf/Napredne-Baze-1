@@ -8,7 +8,7 @@ import { CooldownStore } from './canvas/cooldown.store';
 import { AuthStore } from './core/auth/auth.store';
 import { OnlineCount } from './core/presence/online-count/online-count';
 import { SocketService } from './core/socket/socket';
-import { WalletStore } from './market/wallet.store';
+import { WalletStore } from './wallet/wallet.store';
 
 @Component({
   selector: 'app-root',
@@ -34,8 +34,6 @@ export class App {
   protected readonly wallet = inject(WalletStore);
 
   constructor() {
-    // krediti pripadaju korisniku: pri promeni identiteta se brišu, a prijavljenom se
-    // učitavaju (i ponovo posle oporavka platna)
     effect(() => {
       this.auth.user();
       this.wallet.clear();
@@ -44,14 +42,11 @@ export class App {
       }
     });
 
-    // cooldown pripada korisniku: pri promeni identiteta (prijava, odjava) se briše
     effect(() => {
       this.auth.user();
       this.cooldown.clear();
     });
 
-    // online status: prijavljen i povezan korisnik se javlja odmah i na svakih 15 s;
-    // posle prijave socket se ponovo povezuje, pa se heartbeat šalje sa novim identitetom
     effect((onCleanup) => {
       if (this.auth.status() !== 'authenticated' || !this.socket.connected()) return;
       this.socket.heartbeat();
