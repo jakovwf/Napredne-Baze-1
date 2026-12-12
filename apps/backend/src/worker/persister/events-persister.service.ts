@@ -32,10 +32,10 @@ export class EventsPersisterService extends StreamPersister {
 
   protected async persist(entries: StreamEntry[]): Promise<boolean> {
     for (let attempt = 1; ; attempt++) {
-      const events: ZoneEvent[] = [];
+      const events: { id: string; event: ZoneEvent }[] = [];
       for (const [id, fields] of entries) {
         try {
-          events.push(parseZoneEvent(fields));
+          events.push({ id, event: parseZoneEvent(fields) });
         } catch (err) {
           if (!(err instanceof InvalidEventError)) throw err;
           if (attempt === 1)
@@ -43,11 +43,13 @@ export class EventsPersisterService extends StreamPersister {
         }
       }
       const released = new Set(
-        events.filter((e) => e.type === 'zone_released').map((e) => e.zoneId),
+        events
+          .filter(({ event }) => event.type === 'zone_released')
+          .map(({ event }) => event.zoneId),
       );
       const now = Date.now();
-      const statements = events.flatMap((e) =>
-        zoneEventStatements(e, now, released.has(e.zoneId)),
+      const statements = events.flatMap(({ id, event }) =>
+        zoneEventStatements(event, id, now, released.has(event.zoneId)),
       );
       const failed = await executeAll(this.db.client, statements);
       if (failed.length === 0) return true;

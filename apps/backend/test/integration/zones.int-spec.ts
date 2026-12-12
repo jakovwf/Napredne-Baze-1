@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type {
   ClientToServerEvents,
+  LockZoneResponse,
   PublicUser,
   ServerToClientEvents,
   Zone,
@@ -37,7 +38,6 @@ type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
 
 const MINUTE = 60_000;
 
-/** zahteva Redis (db 1) i Cassandru (keyspace pixelboard_test); ZONE_MAX_AREA=100, ZONE_MAX_ACTIVE=3 */
 describe('zone (integration)', () => {
   let appA: INestApplication;
   let appB: INestApplication;
@@ -94,7 +94,6 @@ describe('zone (integration)', () => {
     return socket;
   }
 
-  /** prazan Redis i spremno platno; ensureReady ne čeka ako lock drži druga instanca */
   async function freshCanvas(): Promise<void> {
     await cassandra.execute('TRUNCATE zone_locks_active');
     await flushTestDb(redis.client);
@@ -103,18 +102,15 @@ describe('zone (integration)', () => {
       if ((await redis.client.get('canvas:status')) === 'ready') break;
       await sleep(50);
     }
-    // bez cooldown-a, da test može više puta da boji
     await redis.client.hset('config:canvas', 'cooldown_ms', 0);
   }
 
-  /** persister događaja kao u worker-u, ali pokretan ručno */
   function eventsPersister(): EventsPersisterService {
     const svc = new EventsPersisterService(redis, cassandra, config);
     svc.consumer = `t-${randomUUID().slice(0, 6)}`;
     return svc;
   }
 
-  /** sve poruke iz stream:events posle zadatog ID-a */
   async function eventsAfter(id = '-'): Promise<StreamEntry[]> {
     const start = id === '-' ? '-' : `(${id}`;
     return await redis.client.xrange('stream:events', start, '+');
@@ -171,7 +167,7 @@ describe('zone (integration)', () => {
         .set('Cookie', cookie)
         .send(lockBody(2, 3, 11, 12, 5))
         .expect(201);
-      const zone = res.body as Zone;
+      const zone = (res.body as LockZoneResponse).zone;
       expect(zone).toMatchObject({
         ownerId: user.id,
         ownerName: user.username,
@@ -234,14 +230,14 @@ describe('zone (integration)', () => {
       const big = await http()
         .post('/api/zones')
         .set('Cookie', a.cookie)
-        .send(lockBody(0, 0, 10, 9)) // 11 x 10 = 110 > 100
+        .send(lockBody(0, 0, 10, 9))
         .expect(400);
       expect(big.body).toMatchObject({ code: 'TOO_LARGE' });
       await http()
         .post('/api/zones')
         .set('Cookie', b.cookie)
         .send(lockBody(0, 0, 9, 9))
-        .expect(201); // 100
+        .expect(201);
     });
 
     it('druga aktivna zona istog korisnika se odbija (USER_LIMIT)', async () => {
@@ -315,13 +311,13 @@ describe('zone (integration)', () => {
   it('bojenje: tuđa zona daje ZONE_LOCKED sa id-em zone, vlasnik boji, van zone svi boje', async () => {
     const owner = await login();
     const other = await login();
-    const zone = (
+    const { zone } = (
       await http()
         .post('/api/zones')
         .set('Cookie', owner.cookie)
         .send(lockBody(5, 5, 9, 9))
         .expect(201)
-    ).body as Zone;
+    ).body as LockZoneResponse;
 
     const so = await connect(appA, owner.cookie);
     const sx = await connect(appB, other.cookie);
@@ -343,13 +339,13 @@ describe('zone (integration)', () => {
   it('otključavanje: samo vlasnik (403 za druge), posle toga 404, a bojenje je slobodno', async () => {
     const owner = await login();
     const other = await login();
-    const zone = (
+    const { zone } = (
       await http()
         .post('/api/zones')
         .set('Cookie', owner.cookie)
         .send(lockBody(0, 0, 4, 4))
         .expect(201)
-    ).body as Zone;
+    ).body as LockZoneResponse;
 
     const forbidden = await http()
       .delete(`/api/zones/${zone.id}`)
@@ -393,7 +389,7 @@ describe('zone (integration)', () => {
       config,
     );
 
-    expect(await scheduler.tick()).toBe(0); // još nije istekla
+    expect(await scheduler.tick()).toBe(0);
     await sleep(200);
     expect(await scheduler.tick()).toBe(1);
 
@@ -403,7 +399,7 @@ describe('zone (integration)', () => {
     expect(field(ev, 'type')).toBe('zone_released');
     expect(field(ev, 'reason')).toBe('expired');
     expect(field(ev, 'releasedAt')).toBe(String(res.zone.expiresAt));
-    expect(await redis.client.exists('lock:zone-scheduler')).toBe(0); // lock oslobođen
+    expect(await redis.client.exists('lock:zone-scheduler')).toBe(0);
   });
 
   it('scheduler ne radi dok lock drži druga instanca', async () => {
@@ -434,13 +430,13 @@ describe('zone (integration)', () => {
     guestB.on('zone:released', (r) => releasedB.push(r));
     const onA = new Promise<Zone>((r) => guestA.once('zone:locked', r));
 
-    const zone = (
+    const { zone } = (
       await http()
         .post('/api/zones')
         .set('Cookie', owner.cookie)
         .send(lockBody(1, 1, 3, 3))
         .expect(201)
-    ).body as Zone;
+    ).body as LockZoneResponse;
     expect(await onA).toEqual(zone);
 
     const releasedA = new Promise<ZoneReleasedPayload>((r) =>
@@ -476,18 +472,18 @@ describe('zone (integration)', () => {
 
     it('zaključavanje upisuje sve tri tabele (aktivna sa TTL-om), ponovljena isporuka ne pravi duplikat', async () => {
       const { cookie } = await login();
-      const zone = (
+      const { zone } = (
         await http()
           .post('/api/zones')
           .set('Cookie', cookie)
           .send(lockBody(0, 0, 2, 2, 5))
           .expect(201)
-      ).body as Zone;
+      ).body as LockZoneResponse;
       const svc = eventsPersister();
       await svc.ensureGroup();
       const entries = await eventsAfter();
       await svc.processEntries(entries);
-      await svc.processEntries(entries); // ponovljena isporuka
+      await svc.processEntries(entries);
 
       expect((await byMonth(zone)).rows).toHaveLength(1);
       expect((await byMonth(zone)).first()).toMatchObject({
@@ -502,13 +498,13 @@ describe('zone (integration)', () => {
 
     it('ručno otključavanje: UPDATE released_at i reason, red iz zone_locks_active se briše', async () => {
       const { cookie } = await login();
-      const zone = (
+      const { zone } = (
         await http()
           .post('/api/zones')
           .set('Cookie', cookie)
           .send(lockBody(0, 0, 2, 2))
           .expect(201)
-      ).body as Zone;
+      ).body as LockZoneResponse;
       const svc = eventsPersister();
       await svc.ensureGroup();
       const locked = await eventsAfter();
@@ -532,7 +528,6 @@ describe('zone (integration)', () => {
 
     it('admin otključava tuđu zonu: razlog je admin u streamu i u istoriji', async () => {
       const owner = await login();
-      // admina je upisao AdminSeedService pri startu aplikacije
       const adminLogin = await http()
         .post('/api/auth/login')
         .send({
@@ -543,13 +538,13 @@ describe('zone (integration)', () => {
       const adminCookie = (
         adminLogin.headers['set-cookie'] as unknown as string[]
       )[0].split(';')[0];
-      const zone = (
+      const { zone } = (
         await http()
           .post('/api/zones')
           .set('Cookie', owner.cookie)
           .send(lockBody(0, 0, 2, 2))
           .expect(201)
-      ).body as Zone;
+      ).body as LockZoneResponse;
 
       await http()
         .delete(`/api/zones/${zone.id}`)
@@ -569,13 +564,13 @@ describe('zone (integration)', () => {
 
     it('zaključavanje i otključavanje u istom batch-u: aktivna zona se ne upisuje', async () => {
       const { cookie } = await login();
-      const zone = (
+      const { zone } = (
         await http()
           .post('/api/zones')
           .set('Cookie', cookie)
           .send(lockBody(0, 0, 2, 2))
           .expect(201)
-      ).body as Zone;
+      ).body as LockZoneResponse;
       await http()
         .delete(`/api/zones/${zone.id}`)
         .set('Cookie', cookie)
@@ -589,13 +584,13 @@ describe('zone (integration)', () => {
 
     it('persister pokrenut kao u worker-u čita stream, potvrđuje i ne ostavlja pending', async () => {
       const { cookie } = await login();
-      const zone = (
+      const { zone } = (
         await http()
           .post('/api/zones')
           .set('Cookie', cookie)
           .send(lockBody(0, 0, 2, 2))
           .expect(201)
-      ).body as Zone;
+      ).body as LockZoneResponse;
       const svc = eventsPersister();
       await svc.start();
       try {
@@ -621,17 +616,16 @@ describe('zone (integration)', () => {
 
   it('obnova posle brisanja Redisa: aktivne zone se vraćaju iz zone_locks_active, istekle ne', async () => {
     const owner = await login();
-    const zone = (
+    const { zone } = (
       await http()
         .post('/api/zones')
         .set('Cookie', owner.cookie)
         .send(lockBody(20, 20, 24, 24, 10))
         .expect(201)
-    ).body as Zone;
+    ).body as LockZoneResponse;
     const svc = eventsPersister();
     await svc.ensureGroup();
     await svc.processEntries(await eventsAfter());
-    // istekla zona čiji red još nije nestao (TTL kasni)
     const stale = randomUUID();
     await cassandra.execute(
       'INSERT INTO zone_locks_active (scope, zone_id, owner_id, owner_name, x1, y1, x2, y2, locked_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) USING TTL 600',
@@ -649,7 +643,6 @@ describe('zone (integration)', () => {
       ],
     );
 
-    // gubitak Redisa
     await flushTestDb(redis.client);
     for (
       let i = 0;
@@ -670,7 +663,6 @@ describe('zone (integration)', () => {
     });
     expect((await http().get('/api/zones').expect(200)).body).toEqual([zone]);
 
-    // sesije su bile u Redisu, pa se drugi korisnik prijavljuje posle gubitka
     const other = await login();
     const sx = await connect(appA, other.cookie);
     expect(
@@ -685,7 +677,6 @@ describe('zone (integration)', () => {
     const now = Date.now();
     const thisMonth = monthOf(now);
     const lastMonth = previousMonth(thisMonth);
-    /** početak prošlog meseca + i minuta (UTC) */
     const inLastMonth = (i: number) =>
       Date.parse(`${lastMonth}-01T00:00:00Z`) + i * MINUTE;
 
@@ -709,6 +700,7 @@ describe('zone (integration)', () => {
             lockedAt: new Date(lockedAt),
             expiresAt: new Date(lockedAt + MINUTE),
           },
+          `${lockedAt}-0`,
           now,
           true,
         ),
@@ -719,7 +711,6 @@ describe('zone (integration)', () => {
     it('od najnovije, stranice po 20 kroz mesece, pa kraj', async () => {
       await cassandra.execute('TRUNCATE zone_locks_by_month');
       const owner = randomUUID();
-      // 22 u ovom mesecu (najnovija prva: i = 0), 3 u prošlom
       for (let i = 0; i < 22; i++) await seed(owner, now - (i + 1) * 1000, i);
       for (let i = 0; i < 3; i++)
         await seed(owner, inLastMonth(10 - i), 22 + i);
@@ -750,7 +741,6 @@ describe('zone (integration)', () => {
         releaseReason: null,
       });
 
-      // ostatak (10 starijih meseci) je prazan
       let cursor = p2.nextCursor;
       while (cursor) {
         const p = (

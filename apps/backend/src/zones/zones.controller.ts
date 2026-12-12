@@ -17,6 +17,7 @@ import {
 } from '@nestjs/common';
 import {
   ZONE_DURATIONS_MIN,
+  type LockZoneResponse,
   type PublicUser,
   type Zone,
   type ZoneErrorBody,
@@ -88,6 +89,10 @@ const ERRORS: Record<
     status: HttpStatus.CONFLICT,
     message: 'Previše aktivnih zona, pokušaj kasnije',
   },
+  NO_CREDITS: {
+    status: HttpStatus.CONFLICT,
+    message: 'Nemaš dovoljno kredita za ovu zonu',
+  },
   NOT_FOUND: {
     status: HttpStatus.NOT_FOUND,
     message: 'Zona ne postoji ili je već istekla',
@@ -98,7 +103,6 @@ const ERRORS: Record<
   },
 };
 
-/** greška sa kodom koji klijent prevodi u poruku */
 function zoneError(code: ZoneLockError | ZoneUnlockError): HttpException {
   const { status, message } = ERRORS[code];
   const body: ZoneErrorBody = { statusCode: status, code, message };
@@ -112,13 +116,11 @@ export class ZonesController {
     private readonly sessions: SessionService,
   ) {}
 
-  /** aktivne zone (javno): za iscrtavanje i za klijente koji se tek povezuju */
   @Get()
   active(): Promise<Zone[]> {
     return this.zones.active();
   }
 
-  /** istorija, najnovije prvo; `mine=true` samo za prijavljenog */
   @Get('history')
   async history(
     @Query() q: ZoneHistoryQuery,
@@ -139,7 +141,6 @@ export class ZonesController {
     try {
       return await this.zones.history({ ownerId, cursor });
     } catch (err) {
-      // pageState koji ne odgovara upitu drajver prijavljuje kao običnu grešku
       if (cursor?.p) throw new BadRequestException('cursor nije ispravan');
       throw err;
     }
@@ -150,14 +151,14 @@ export class ZonesController {
   async lock(
     @CurrentUser() user: PublicUser,
     @Body() dto: LockZoneDto,
-  ): Promise<Zone> {
+  ): Promise<LockZoneResponse> {
     const res = await this.zones.lock(
       user,
       { x1: dto.x1, y1: dto.y1, x2: dto.x2, y2: dto.y2 },
       dto.durationMinutes * 60_000,
     );
     if (!res.ok) throw zoneError(res.error);
-    return res.zone;
+    return { zone: res.zone, balance: res.balance };
   }
 
   @Delete(':id')

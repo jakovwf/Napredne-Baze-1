@@ -93,23 +93,27 @@ describe('zoneEventStatements', () => {
 
   it('mesec particije je mesec zaključavanja (UTC), ne isteka', () => {
     expect(monthKey(locked.lockedAt)).toBe('2026-12');
-    const [byMonth] = zoneEventStatements(locked, locked.lockedAt.getTime());
+    const [byMonth] = zoneEventStatements(
+      locked,
+      '1-0',
+      locked.lockedAt.getTime(),
+    );
     expect(byMonth.params[0]).toBe('2026-12');
   });
 
   it('aktivna zona dobija TTL = preostalo vreme; istekla i oslobođena u batch-u se ne upisuju', () => {
     const at = locked.lockedAt.getTime();
-    const all = zoneEventStatements(locked, at);
+    const all = zoneEventStatements(locked, '1-0', at);
     expect(all).toHaveLength(3);
     expect(all[2].query).toContain('USING TTL ?');
     expect(all[2].params.at(-1)).toBe(5 * 60);
     expect(
-      zoneEventStatements(locked, at + 4 * 60_000 + 1)[2].params.at(-1),
+      zoneEventStatements(locked, '1-0', at + 4 * 60_000 + 1)[2].params.at(-1),
     ).toBe(60);
     expect(
-      zoneEventStatements(locked, locked.expiresAt.getTime()),
+      zoneEventStatements(locked, '1-0', locked.expiresAt.getTime()),
     ).toHaveLength(2);
-    expect(zoneEventStatements(locked, at, true)).toHaveLength(2);
+    expect(zoneEventStatements(locked, '1-0', at, true)).toHaveLength(2);
   });
 
   it('oslobađanje: UPDATE oba istorijska reda i DELETE aktivne', () => {
@@ -122,7 +126,7 @@ describe('zoneEventStatements', () => {
       'reason',
       'manual',
     ]);
-    const st = zoneEventStatements(released);
+    const st = zoneEventStatements(released, '1-0');
     expect(st.map((s) => s.query.split(' ')[0])).toEqual([
       'UPDATE',
       'UPDATE',

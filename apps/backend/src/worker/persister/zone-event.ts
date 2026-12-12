@@ -1,4 +1,5 @@
 import type { ZoneReleaseReason } from '@pixelboard/shared';
+import { types } from 'cassandra-driver';
 import type { Statement } from './move-writer';
 
 export interface ZoneEvent {
@@ -14,6 +15,8 @@ export interface ZoneEvent {
   expiresAt: Date;
   releasedAt?: Date;
   reason?: ZoneReleaseReason;
+  cost?: number;
+  balance?: number;
 }
 
 export class InvalidEventError extends Error {}
@@ -72,6 +75,10 @@ export function parseZoneEvent(fields: string[]): ZoneEvent {
     lockedAt: new Date(num(map, 'lockedAt')),
     expiresAt: new Date(num(map, 'expiresAt')),
   };
+  if (map.has('cost')) {
+    event.cost = num(map, 'cost');
+    event.balance = num(map, 'balance');
+  }
   if (type === 'zone_released') {
     const reason = map.get('reason');
     if (reason !== 'manual' && reason !== 'expired' && reason !== 'admin') {
@@ -89,6 +96,7 @@ export function monthKey(d: Date): string {
 
 export function zoneEventStatements(
   e: ZoneEvent,
+  streamId: string,
   now = Date.now(),
   skipActive = false,
 ): Statement[] {
@@ -139,6 +147,31 @@ export function zoneEventStatements(
           ttl,
         ],
       });
+    }
+    if (e.cost) {
+      const minutes = Math.ceil(
+        (e.expiresAt.getTime() - e.lockedAt.getTime()) / 60_000,
+      );
+      const micros = types.Long.fromNumber(streamMs(streamId) * 1000 + 999);
+      out.push(
+        {
+          query:
+            "INSERT INTO credit_ledger_by_user (user_id, created_at, tx_id, kind, amount, balance_after, details) VALUES (?, ?, ?, 'zone', ?, ?, ?)",
+          params: [
+            e.ownerId,
+            e.lockedAt,
+            e.zoneId,
+            -e.cost,
+            e.balance,
+            `${e.x1},${e.y1} - ${e.x2},${e.y2} · ${minutes} min`,
+          ],
+        },
+        {
+          query:
+            'INSERT INTO wallets (scope, user_id, balance) VALUES (?, ?, ?) USING TIMESTAMP ?',
+          params: [ACTIVE_SCOPE, e.ownerId, e.balance, micros],
+        },
+      );
     }
     return out;
   }

@@ -86,7 +86,7 @@ describe('ZonesStore', () => {
     const req = http.expectOne('/api/zones');
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual({ x1: 1, y1: 2, x2: 3, y2: 4, durationMinutes: 5 });
-    req.flush(zone('n', 999));
+    req.flush({ zone: zone('n', 999), balance: null });
     expect(await p).toBe(true);
     expect(store.selecting()).toBe(false);
     expect(store.selection()).toBeNull();

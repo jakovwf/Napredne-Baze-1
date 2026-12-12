@@ -1,13 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type {
-  PublicUser,
-  Role,
-  Zone,
-  ZoneHistoryItem,
-  ZoneHistoryPage,
-  ZoneLockError,
-  ZoneReleaseReason,
-  ZoneUnlockError,
+import {
+  zoneCost,
+  type PublicUser,
+  type Role,
+  type Zone,
+  type ZoneHistoryItem,
+  type ZoneHistoryPage,
+  type ZoneLockError,
+  type ZoneReleaseReason,
+  type ZoneUnlockError,
 } from '@pixelboard/shared';
 import { types } from 'cassandra-driver';
 import { randomUUID } from 'node:crypto';
@@ -25,16 +26,14 @@ export interface ZoneRect {
 }
 
 export type LockResult =
-  | { ok: true; zone: Zone }
+  | { ok: true; zone: Zone; balance: number | null }
   | { ok: false; error: ZoneLockError; overlapId?: string };
 
 export type UnlockResult =
   | { ok: true; reason: ZoneReleaseReason }
   | { ok: false; error: ZoneUnlockError };
 
-/** particija aktivnih zona u zone_locks_active */
 const ACTIVE_SCOPE = 'main';
-/** koliko meseci unazad istorija traži zone */
 export const HISTORY_MONTHS = 12;
 export const HISTORY_PAGE_SIZE = 20;
 
@@ -45,25 +44,22 @@ const LOCK_ERRORS: Record<string, ZoneLockError> = {
   ERR_OVERLAP: 'OVERLAP',
   ERR_USER_LIMIT: 'USER_LIMIT',
   ERR_TOTAL_LIMIT: 'TOTAL_LIMIT',
+  ERR_NO_CREDITS: 'NO_CREDITS',
 };
 
-/** 'YYYY-MM' (UTC) za particiju zone_locks_by_month */
 export function monthOf(ms: number): string {
   return new Date(ms).toISOString().slice(0, 7);
 }
 
-/** mesec pre zadatog: '2026-01' → '2025-12' */
 export function previousMonth(month: string): string {
   const [y, m] = month.split('-').map(Number);
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
 }
 
-/** član ZSET-a zones:active, u formatu koji čitaju place_pixel.lua i lock_zone.lua */
 export function zoneMember(z: Pick<Zone, 'id' | 'ownerId'> & ZoneRect): string {
   return `${z.id}|${z.x1}|${z.y1}|${z.x2}|${z.y2}|${z.ownerId}`;
 }
 
-/** hash zone:{id} u Zone; null ako hash ne postoji ili mu fali polje */
 export function parseZoneHash(h: Record<string, string>): Zone | null {
   const nums = ['x1', 'y1', 'x2', 'y2', 'lockedAt', 'expiresAt'].map((k) =>
     Number(h[k]),
@@ -83,10 +79,6 @@ export function parseZoneHash(h: Record<string, string>): Zone | null {
   };
 }
 
-/**
- * kursor istorije: mesec iz kog se čita i Cassandra pageState unutar njega.
- * za "moje zone" mesec ne postoji (jedna particija po vlasniku).
- */
 export interface HistoryCursor {
   m?: string;
   p?: string;
@@ -96,7 +88,6 @@ export function encodeCursor(c: HistoryCursor): string {
   return Buffer.from(JSON.stringify(c)).toString('base64url');
 }
 
-/** null ako kursor nije ispravan */
 export function decodeCursor(raw: string): HistoryCursor | null {
   try {
     const c = JSON.parse(
@@ -115,7 +106,6 @@ export function decodeCursor(raw: string): HistoryCursor | null {
 }
 
 function rowToHistory(r: types.Row): ZoneHistoryItem | null {
-  // red bez owner_id je nastao samo od UPDATE-a oslobađanja (zaključavanje još nije upisano)
   if (!r['owner_id']) return null;
   const released = r['released_at'] as Date | null;
   return {
@@ -136,10 +126,6 @@ function rowToHistory(r: types.Row): ZoneHistoryItem | null {
 const HISTORY_COLUMNS =
   'zone_id, owner_id, owner_name, x1, y1, x2, y2, locked_at, expires_at, released_at, release_reason';
 
-/**
- * zone: aktivno stanje u Redisu (hash zone:{id} + ZSET zones:active, menja se samo kroz Lua
- * skripte), istorija i obnova iz Cassandre. koriste ga api (REST, oporavak) i worker (scheduler).
- */
 @Injectable()
 export class ZoneLocksService {
   constructor(
@@ -149,7 +135,6 @@ export class ZoneLocksService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
-  /** atomično: provere (granice, površina, ograničenja, preklapanje) i kreiranje */
   async lock(
     user: PublicUser,
     rect: ZoneRect,
@@ -158,7 +143,12 @@ export class ZoneLocksService {
   ): Promise<LockResult> {
     const id = randomUUID();
     const { maxArea, maxPerUser, maxActive } = this.config.zones;
-    const [code, arg] = (await this.lua.run(
+    const area = (rect.x2 - rect.x1 + 1) * (rect.y2 - rect.y1 + 1);
+    const cost =
+      user.role === 'admin'
+        ? 0
+        : zoneCost(area, Math.ceil(durationMs / 60_000));
+    const [code, arg, balance] = (await this.lua.run(
       'lock_zone',
       [
         RedisKeys.zonesActive(),
@@ -167,6 +157,7 @@ export class ZoneLocksService {
         RedisKeys.canvasStatus(),
         RedisKeys.streamEvents(),
         RedisKeys.zonesUpdates(),
+        RedisKeys.walletBalances(),
       ],
       [
         id,
@@ -181,8 +172,11 @@ export class ZoneLocksService {
         maxArea,
         maxPerUser,
         maxActive,
+        user.role,
+        cost,
+        this.config.wallet.startCredits,
       ],
-    )) as [string, (string | number)?];
+    )) as [string, (string | number)?, number?];
 
     if (code !== 'OK') {
       const error = LOCK_ERRORS[code] ?? 'NOT_READY';
@@ -200,13 +194,10 @@ export class ZoneLocksService {
         lockedAt: now,
         expiresAt: Number(arg),
       },
+      balance: Number(balance) >= 0 ? Number(balance) : null,
     };
   }
 
-  /**
-   * ručno otključavanje (vlasnik, ili admin tuđu zonu) ili istek (requesterId = '',
-   * reason = 'expired'). da li je razlog 'admin' odlučuje skripta, koja atomično vidi vlasnika.
-   */
   async unlock(
     id: string,
     requesterId: string,
@@ -230,9 +221,7 @@ export class ZoneLocksService {
     return { ok: false, error: 'NOT_FOUND' };
   }
 
-  /** članovi ZSET-a čiji je istek prošao (za scheduler) */
   expiredMembers(now = Date.now()): Promise<string[]> {
-    // score = istek, pa su istekle zone one sa score <= now
     return this.redis.client.zrangebyscore(
       RedisKeys.zonesActive(),
       '-inf',
@@ -240,14 +229,11 @@ export class ZoneLocksService {
     );
   }
 
-  /** briše član bez hash-a (hash je nestao, npr. rezervni TTL); vraća broj obrisanih */
   removeMember(member: string): Promise<number> {
     return this.redis.client.zrem(RedisKeys.zonesActive(), member);
   }
 
-  /** aktivne zone, sortirane po isteku */
   async active(now = Date.now()): Promise<Zone[]> {
-    // samo neistekle zone
     const members = await this.redis.client.zrangebyscore(
       RedisKeys.zonesActive(),
       `(${now}`,
@@ -262,10 +248,6 @@ export class ZoneLocksService {
       .filter((z): z is Zone => z !== null);
   }
 
-  /**
-   * istorija, najnovije prvo. sve zone: particije po mesecu, od mesečnog kursora unazad
-   * (najviše HISTORY_MONTHS meseci); moje zone: jedna particija vlasnika.
-   */
   async history(opts: {
     ownerId?: string;
     cursor?: HistoryCursor;
@@ -274,7 +256,6 @@ export class ZoneLocksService {
   }): Promise<ZoneHistoryPage> {
     const limit = opts.limit ?? HISTORY_PAGE_SIZE;
     if (opts.ownerId) {
-      // jedna stranica iz particije vlasnika
       const res = await this.db.client.execute(
         `SELECT ${HISTORY_COLUMNS} FROM zone_locks_by_owner WHERE owner_id = ?`,
         [opts.ownerId],
@@ -296,7 +277,6 @@ export class ZoneLocksService {
     let pageState = opts.cursor?.p;
     const items: ZoneHistoryItem[] = [];
     while (items.length < limit && month >= oldest) {
-      // jedna stranica iz particije meseca
       const res = await this.db.client.execute(
         `SELECT ${HISTORY_COLUMNS} FROM zone_locks_by_month WHERE month = ?`,
         [month],
@@ -306,7 +286,6 @@ export class ZoneLocksService {
         ...res.rows.map(rowToHistory).filter((z): z is ZoneHistoryItem => !!z),
       );
       if (res.pageState) {
-        // u ovom mesecu ima još; stranica je puna
         return {
           items,
           nextCursor: encodeCursor({ m: month, p: res.pageState }),
@@ -321,12 +300,7 @@ export class ZoneLocksService {
     };
   }
 
-  /**
-   * posle gubitka Redisa: aktivne zone iz zone_locks_active nazad u zone:{id} i zones:active.
-   * istekle se preskaču (TTL ih ionako uskoro briše). ponovljena obnova piše iste vrednosti.
-   */
   async restoreActive(now = Date.now()): Promise<number> {
-    // sve aktivne zone (jedna particija)
     const res = await this.db.execute(
       'SELECT zone_id, owner_id, owner_name, x1, y1, x2, y2, locked_at, expires_at FROM zone_locks_active WHERE scope = ?',
       [ACTIVE_SCOPE],
@@ -353,7 +327,6 @@ export class ZoneLocksService {
     for (const zone of zones) {
       const member = zoneMember(zone);
       const key = RedisKeys.zone(zone.id);
-      // isti oblik kao u lock_zone.lua
       multi
         .hset(key, { ...zone, member })
         .pexpireat(key, zone.expiresAt + 3_600_000)
