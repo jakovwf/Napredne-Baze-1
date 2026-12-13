@@ -5,7 +5,12 @@ import { MatButtonToggle, MatButtonToggleGroup } from '@angular/material/button-
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { PALETTE } from '@pixelboard/shared';
-import { REPLAY_SPEEDS, type ReplaySpeed } from '../../replay/replay-logic';
+import {
+  REPLAY_SPEEDS,
+  REPLAY_WINDOWS,
+  type ReplaySpeed,
+  type ReplayWindowId,
+} from '../../replay/replay-logic';
 import { ReplayStore } from '../../replay/replay.store';
 import { HEAT_STOPS } from '../../stats/heatmap-logic';
 import { barHeights, topColors } from '../../stats/stats-logic';
@@ -33,6 +38,7 @@ export class ViewPanel {
   protected readonly stats = inject(StatsStore);
   protected readonly replay = inject(ReplayStore);
   protected readonly speeds = REPLAY_SPEEDS;
+  protected readonly windows = REPLAY_WINDOWS;
 
   readonly heatmapOn = model.required<boolean>();
   readonly zonesOn = model.required<boolean>();
@@ -63,6 +69,10 @@ export class ViewPanel {
 
   protected setSpeed(speed: ReplaySpeed): void {
     this.replay.setSpeed(speed);
+  }
+
+  protected setWindow(id: ReplayWindowId): void {
+    this.replay.setWindow(id);
   }
 
   protected onSeek(event: Event): void {

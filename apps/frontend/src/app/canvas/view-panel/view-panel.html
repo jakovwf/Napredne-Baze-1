@@ -1,9 +1,21 @@
 <section>
   <h2>Replay</h2>
 
+  <mat-button-toggle-group
+    class="windows"
+    aria-label="Period"
+    hideSingleSelectionIndicator
+    [value]="replay.window()"
+    (change)="setWindow($event.value)"
+  >
+    @for (w of windows; track w.id) {
+      <mat-button-toggle [value]="w.id">{{ w.label }}</mat-button-toggle>
+    }
+  </mat-button-toggle-group>
+
   <button mat-flat-button type="button" (click)="toggleReplay()">
     @if (!replay.active()) {
-      ▶ Pusti od početka
+      ▶ Pusti
     } @else if (replay.playing()) {
       ❚❚ Pauza
     } @else {
@@ -31,7 +43,7 @@
       class="slider"
       type="range"
       aria-label="Vreme replay-a"
-      [min]="range.from"
+      [min]="replay.windowFrom()"
       [max]="range.to"
       step="1000"
       [value]="replay.time()"
@@ -54,7 +66,11 @@
 
 <section>
   <h2>Slojevi</h2>
-  <mat-slide-toggle [checked]="heatmapOn()" (change)="heatmapOn.set($event.checked)">
+  <mat-slide-toggle
+    [checked]="heatmapOn()"
+    [disabled]="replay.active()"
+    (change)="heatmapOn.set($event.checked)"
+  >
     Heatmap
   </mat-slide-toggle>
   <mat-slide-toggle [checked]="zonesOn()" (change)="zonesOn.set($event.checked)">

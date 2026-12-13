@@ -61,3 +61,7 @@ html:root [matminifab]:active:not(:disabled) {
   transform: translate(2px, 2px);
   box-shadow: none;
 }
+
+html:root app-view-panel .mat-button-toggle-label-content {
+  padding: 0 4px;
+}

@@ -17,9 +17,14 @@ h2 {
   color: var(--pb-accent);
 }
 
-.speeds {
+.speeds,
+.windows {
   --mat-button-toggle-height: 34px;
-  align-self: center;
+}
+
+.speeds mat-button-toggle,
+.windows mat-button-toggle {
+  flex: 1;
 }
 
 .slider {

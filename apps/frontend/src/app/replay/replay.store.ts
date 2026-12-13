@@ -1,8 +1,17 @@
-import { inject } from '@angular/core';
+import { computed, inject } from '@angular/core';
 import type { ReplayRange } from '@pixelboard/shared';
-import { patchState, signalStore, withMethods, withState } from '@ngrx/signals';
+import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import { ReplayApi } from './replay-api';
-import { ReplayPlayer, advanceTime, playableUntil, type ReplaySpeed } from './replay-logic';
+import {
+  ReplayPlayer,
+  advanceTime,
+  playableUntil,
+  replayWindow,
+  skipIdle,
+  windowStart,
+  type ReplaySpeed,
+  type ReplayWindowId,
+} from './replay-logic';
 
 export const PREFETCH_BELOW = 1500;
 export const END_PAUSE_MS = 1000;
@@ -13,6 +22,7 @@ interface ReplayState {
   time: number;
   playing: boolean;
   speed: ReplaySpeed;
+  window: ReplayWindowId;
   buffering: boolean;
   frame: number;
   active: boolean;
@@ -23,7 +33,8 @@ const initialState: ReplayState = {
   range: null,
   time: 0,
   playing: false,
-  speed: 1000,
+  speed: 100,
+  window: 'h1',
   buffering: false,
   frame: 0,
   active: false,
@@ -32,6 +43,9 @@ const initialState: ReplayState = {
 export const ReplayStore = signalStore(
   { providedIn: 'root' },
   withState(initialState),
+  withComputed(({ range, window }) => ({
+    windowFrom: computed(() => windowStart(range(), replayWindow(window()).ms)),
+  })),
   withMethods((store, api = inject(ReplayApi)) => {
     let player: ReplayPlayer | null = null;
     let cursor: string | null = null;
@@ -107,7 +121,7 @@ export const ReplayStore = signalStore(
           return;
         }
         patchState(store, { range });
-        await seek(range.from);
+        await seek(windowStart(range, replayWindow(store.window()).ms));
       } catch {
         patchState(store, { status: 'error' });
       }
@@ -116,7 +130,7 @@ export const ReplayStore = signalStore(
     function play(): void {
       if (store.status() !== 'ready') return;
       clearEndTimer();
-      if (!cursor && store.time() >= end()) void seek(store.range()?.from ?? 0);
+      if (!cursor && store.time() >= end()) void seek(store.windowFrom());
       patchState(store, { playing: true });
     }
 
@@ -144,10 +158,16 @@ export const ReplayStore = signalStore(
         patchState(store, { speed });
       },
 
+      setWindow(id: ReplayWindowId): void {
+        patchState(store, { window: id, speed: replayWindow(id).speed });
+        if (store.active()) void seek(store.windowFrom());
+      },
+
       tick(realMs: number): void {
         if (!store.playing() || store.status() !== 'ready' || !player) return;
         const limit = playableUntil(player.loadedUntil, cursor !== null, end());
-        const wanted = advanceTime(store.time(), realMs, store.speed());
+        const from = skipIdle(store.time(), player.nextAt, store.speed());
+        const wanted = advanceTime(from, realMs, store.speed());
         const time = Math.max(store.time(), Math.min(wanted, limit));
         const applied = player.applyUntil(time);
         const ended = !cursor && time >= limit;
